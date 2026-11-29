@@ -1,4 +1,5 @@
 import { Component, HostListener, Input, OnDestroy, signal } from '@angular/core';
+import { formatLinkedInText, TRANSLATION_SOURCE_LIMIT } from './editorial-text.js';
 
 export const CONTENT_TYPES = ['case-study', 'architecture-note', 'technical-article', 'experiment-report', 'release-note'] as const;
 type ContentType = typeof CONTENT_TYPES[number];
@@ -203,6 +204,49 @@ export class EngineeringContentStudioComponent implements OnDestroy {
       if (!this.dead && !this.error() && this.review()?.status === 'READY_FOR_MANUAL_REVIEW') this.editingView.set(false);
     } finally { if (!this.dead) this.guidedBusy.set(false); }
   }
+  readonly translationLimit = TRANSLATION_SOURCE_LIMIT;
+  readonly translationNotice = signal('');
+  readonly translationCandidate = signal<{draft:StudioDraft;source:Language;target:Language;fields:TextFields}|null>(null);
+  translationSourceLength(): number {
+    const f = this.draft()?.editorial[this.language()];
+    return f ? f.title.length + f.summary.length + f.markdown.length : 0;
+  }
+  canTranslate(): boolean {
+    const f = this.draft()?.editorial[this.language()];
+    return !!f && !!f.title.trim() && !!f.summary.trim() && !!f.markdown.trim() &&
+      this.translationSourceLength() <= this.translationLimit && !this.locked() && !this.guidedBusy() && !this.sessionExpired() && !this.simulation();
+  }
+  async translateArticle(): Promise<void> {
+    if (!this.canTranslate()) return;
+    const draft = this.draft()!, article = this.normalizedDraft(), source = this.language(), target:Language = source === 'pt' ? 'en' : 'pt';
+    if (!window.confirm('Enviar título, resumo e corpo ao Google Cloud Translation? A tradução será revisada antes de substituir o idioma de destino.')) return;
+    this.busy.set(true); this.translationCandidate.set(null); this.translationNotice.set('');
+    try {
+      const raw = await this.request({action:'translate-article',article,source});
+      if (this.dead || this.draft() !== draft || this.language() !== source) return;
+      if (!record(raw) || raw['source'] !== 'ENGINEERING_TRANSLATION' || !record(raw['result'])) throw Error('INVALID_TRANSLATION');
+      const r=raw['result'], f=r['fields'];
+      if (r['articleId']!==article.articleId || r['revision']!==article.revision || r['source']!==source || r['target']!==target || !record(f) || !exact(f,['title','summary','markdown']) ||
+          typeof f['title']!=='string' || !f['title'].trim() || f['title'].length>160 ||
+          typeof f['summary']!=='string' || !f['summary'].trim() || f['summary'].length>600 ||
+          typeof f['markdown']!=='string' || !f['markdown'].trim() || f['markdown'].length>50000) throw Error('INVALID_TRANSLATION');
+      this.translationCandidate.set({draft,source,target,fields:{title:f['title'],summary:f['summary'],markdown:f['markdown']}});
+      this.translationNotice.set('Tradução pronta para revisão. O rascunho original permanece intacto.');
+    } catch { if (!this.dead) this.translationNotice.set('Tradução indisponível. Verifique a habilitação da API, IAM, quota e limites do resultado. Nenhum texto foi substituído.'); }
+    finally { if (!this.dead) this.busy.set(false); }
+  }
+  canApplyTranslation(): boolean {
+    const p=this.translationCandidate();
+    return !!p && p.draft===this.draft() && p.source===this.language() && !this.locked() && !this.guidedBusy() && !this.sessionExpired();
+  }
+  applyTranslation(): void {
+    const p=this.translationCandidate();
+    if (!p || !this.canApplyTranslation() || !window.confirm('Substituir o título, resumo e Markdown do idioma de destino pela tradução revisada?')) return;
+    this.draft.set({...p.draft,editorial:{...p.draft.editorial,[p.target]:p.fields}});
+    this.dirty.set(true); this.invalidate(); this.language.set(p.target); this.translationCandidate.set(null);
+    this.translationNotice.set('Tradução aplicada ao rascunho local. Exporte o JSON para preservar as alterações.');
+  }
+  cancelTranslation(): void { this.translationCandidate.set(null); this.translationNotice.set('Tradução descartada.'); }
   exportTranslationPrompt(): void {
     const d = this.draft();
     if (!d || this.locked() || this.guidedBusy()) return;
@@ -282,13 +326,13 @@ export class EngineeringContentStudioComponent implements OnDestroy {
     const d = this.draft();
     if (!d) return '';
     const content = d.editorial[this.language()];
-    return `${content.title.trim()}\n\n${content.markdown}`;
+    return formatLinkedInText(content.title, content.markdown);
   }
   linkedinPostValid(): boolean {
     const d = this.draft();
     if (!d) return false;
     const content = d.editorial[this.language()];
-    return !!content.title.trim() && !!content.markdown.trim() && this.linkedinPostText().length <= this.linkedinPostLimit;
+    return !!content.title.trim() && !!content.markdown.trim() && !!this.linkedinPostText().slice(content.title.trim().length).trim() && this.linkedinPostText().length <= this.linkedinPostLimit;
   }
   canPublishLinkedIn(): boolean {
     const p = this.linkedinPreview(), d = this.draft();
@@ -322,7 +366,7 @@ export class EngineeringContentStudioComponent implements OnDestroy {
       const p = this.linkedinResult(await this.request({action:'linkedin-preview',article,language}));
       if (this.dead) return;
       if (p['articleId'] !== article.articleId || p['revision'] !== article.revision || p['language'] !== language ||
-          p['text'] !== `${article.editorial[language].title}\n\n${article.editorial[language].markdown}` ||
+          p['text'] !== formatLinkedInText(article.editorial[language].title, article.editorial[language].markdown) ||
           typeof p['approvalDigest'] !== 'string' || !DIGEST.test(p['approvalDigest'])) throw new Error('INVALID_LINKEDIN_PREVIEW');
       this.linkedinPreview.set({articleId:article.articleId,revision:article.revision,language,text:p['text'],approvalDigest:p['approvalDigest']});
       this.readLinkedInReceipt(await this.request({action:'linkedin-delivery',articleId:article.articleId,language}));
@@ -370,6 +414,7 @@ export class EngineeringContentStudioComponent implements OnDestroy {
     if (CONTENT_TYPES.includes(value as ContentType)) this.contentType.set(value as ContentType);
   }
   private invalidate(): void {
+    this.translationCandidate.set(null);
     this.preview.set(null); this.review.set(null); this.acknowledged.set(false); this.publicationPackage.set(null); this.approved.set(false);
     this.linkedinPreview.set(null); this.linkedinReceipt.set(null); this.linkedinNotice.set('');
   }
