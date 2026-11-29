@@ -15,6 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { SeoService } from '../../services/seo.service';
+import { parseLocalPortfolioProjection, overlayLocalPortfolio, PortfolioProjection } from './portfolio-projection';
 
 @Component({
   selector: 'app-creator',
@@ -30,6 +31,9 @@ export class Creator implements OnInit, OnDestroy {
   public currentTheme = signal<'broklin' | 'jonah'>('broklin'); // Default para SSR
   public currentLang = signal<'pt' | 'en'>('pt'); // Default para SSR
   private themeObserver: MutationObserver | null = null;
+  private readonly projection = signal<PortfolioProjection|null>(null);
+  private readonly projectionAbort = new AbortController();
+  private destroyed = false;
   seoService: SeoService = inject(SeoService);
 
   // 🛡️ MÓDULO DE INJEÇÃO DINÂMICA
@@ -64,6 +68,7 @@ export class Creator implements OnInit, OnDestroy {
     // 🛡️ TRAVA TÁTICA: O Observer e a leitura do DOM iniciam APENAS após a hidratação (DOM Estável)
     afterNextRender(() => {
       this.currentLang.set(this.translate.isPt() ? 'pt' : 'en');
+      void this.loadLocalProjection();
       this.ngZone.runOutsideAngular(() => {
 
         this.checkTheme();
@@ -91,6 +96,8 @@ ngOnInit(): void {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    this.projectionAbort.abort();
     this.themeObserver?.disconnect();
 
     // Remove only structured data owned by this page.
@@ -111,6 +118,20 @@ ngOnInit(): void {
     }
   }
 
+  private async loadLocalProjection(): Promise<void> {
+    const host = this.document.defaultView?.location.hostname;
+    if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]') return;
+    try {
+      const response = await fetch('/api/engineering-portfolio', {method:'GET',credentials:'omit',cache:'no-store',redirect:'error',
+        signal:AbortSignal.any([this.projectionAbort.signal,AbortSignal.timeout(5000)])});
+      if (!response.ok || this.destroyed) return;
+      const raw:unknown = await response.json();
+      if (!this.destroyed) this.projection.set(parseLocalPortfolioProjection(raw));
+    } catch { /* static SSR catalog is the fail-closed fallback */ }
+  }
+  get portfolioProjects() {
+    return overlayLocalPortfolio(this.text.projects.list,this.projection(),this.currentLang());
+  }
   private checkTheme() {
     const isJonah = this.document.body.classList.contains('mode-jonah');
     this.currentTheme.set(isJonah ? 'jonah' : 'broklin');

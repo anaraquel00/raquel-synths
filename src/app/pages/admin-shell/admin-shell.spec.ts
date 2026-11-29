@@ -42,23 +42,25 @@ describe('AdminShellComponent', () => {
       .toBeTrue();
   });
 
-  it('preserva os três módulos administrativos ativos', () => {
+  it('preserva os quatro módulos administrativos navegáveis', () => {
     const activeCards = Array.from(
       fixture.nativeElement.querySelectorAll('a.module-card')
     ) as HTMLAnchorElement[];
 
-    expect(activeCards.length).toBe(3);
+    expect(activeCards.length).toBe(4);
     expect(activeCards.map(card => card.querySelector('h3')?.textContent?.trim()))
       .toEqual([
         'Logs do Sistema',
         'Social Publishing',
-        'Media Control Plane'
+        'Media Control Plane',
+        'Engineering Portfolio'
       ]);
     expect(activeCards.map(card => card.getAttribute('href')))
       .toEqual([
         '/admin/system-logs',
         '/admin/social-publishing',
-        '/admin/radio'
+        '/admin/radio',
+        '/admin/engineering-portfolio'
       ]);
   });
 });

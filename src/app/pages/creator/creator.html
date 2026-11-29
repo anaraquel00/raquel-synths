@@ -161,7 +161,7 @@
     </h2>
 
     <div class="projects-grid">
-      @for (project of text.projects.list; track project.id) {
+      @for (project of portfolioProjects; track project.id) {
         <article class="project-card" [attr.data-project]="project.id">
 
           <mat-icon class="portfolio-icon" aria-hidden="true">

@@ -1,0 +1,217 @@
+<section class="studio" aria-labelledby="studio-heading">
+  <p class="eyebrow">CONTENT STUDIO / LOCAL DRAFT</p>
+  <h2 id="studio-heading">Engineering Content Studio</h2>
+  <p class="warning">Rascunho local. Exporte o JSON para preservar o artigo. A publicação de resumo no LinkedIn exige autorização independente e ambiente habilitado.</p>
+  @if (simulation()) { <p class="warning">SIMULAÇÃO LOCAL · evidências sintéticas · não publicar externamente</p> }
+  @if (!simulation()) {
+    <section class="review" aria-labelledby="linkedin-connection-heading">
+      <h3 id="linkedin-connection-heading">Conexão LinkedIn pessoal</h3>
+      <p role="status">{{ linkedinConnection() === 'CONNECTED' ? 'Conexão registrada' : linkedinConnection() === 'EXPIRED' ? 'Token expirado' : linkedinConnection() === 'NOT_CONFIGURED' ? 'Integração não configurada neste ambiente' : linkedinConnection() === 'DISCONNECTED' ? 'Desconectado' : linkedinConnection() === 'RECONNECT_REQUIRED' ? 'Reconexão necessária' : 'Conexão ainda não consultada' }}</p>
+      @if (linkedinExpiration()) { <p>Validade registrada até: {{ linkedinExpiration() }}</p> }
+      <div class="actions">
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="checkLinkedInConnection()">Consultar conexão</button>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || linkedinConnection() === 'NOT_CONFIGURED'" (click)="startLinkedInConnection()">{{ linkedinConnection() === 'CONNECTED' ? 'Reconectar' : 'Conectar LinkedIn' }}</button>
+        @if (linkedinConnection() === 'CONNECTED' || linkedinConnection() === 'EXPIRED' || linkedinConnection() === 'RECONNECT_REQUIRED') {
+          <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="disconnectLinkedIn()">Desconectar</button>
+        }
+      </div>
+      @if (linkedinAuthorizationUrl(); as authUrl) { <p><a [href]="authUrl" target="_blank" rel="noopener noreferrer">Autorizar no LinkedIn (nova aba)</a></p> }
+      @if (linkedinConnectionNotice()) { <p role="status">{{ linkedinConnectionNotice() }}</p> }
+      <p>Conectar não publica conteúdo. O envio exige confirmação independente e liberação do ambiente.</p>
+    </section>
+  }
+  @if (!draft()) {
+    <div class="fields">
+      <label>Projeto
+        <select [value]="projectId()" [disabled]="guidedBusy() || locked()" (change)="selectProject($any($event.target).value)">
+          <option value="">Selecione um projeto</option>
+          @for (p of projects; track p.id) { <option [value]="p.id">{{ p.title }}</option> }
+        </select>
+      </label>
+      <label>Tipo de conteúdo
+        <select [value]="contentType()" [disabled]="guidedBusy() || locked()" (change)="selectType($any($event.target).value)">
+          @for (t of types; track t) { <option [value]="t">{{ t }}</option> }
+        </select>
+      </label>
+    </div>
+    <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !projectId()" (click)="createDraft()">NOVO ARTIGO</button>
+    @if (simulation()) {
+      <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !projectId()" (click)="listStored()">LISTAR RASCUNHOS SIMULADOS</button>
+      @for (item of storedArticles(); track item.articleId) {
+        <p><button type="button" [disabled]="guidedBusy() || locked()" (click)="openStored(item.articleId)">{{ item.title || 'Sem título' }} · REV {{ item.revision }}</button></p>
+      }
+    }
+  <details class="advanced"><summary>Recuperar rascunho salvo</summary>
+    <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="checkSimulation()">Conectar ao simulador para localizar artigos</button>
+  </details>
+  <label class="import">Recuperar artigo de um arquivo JSON local
+    <input type="file" accept=".json,application/json" [disabled]="guidedBusy() || locked() || sessionExpired()" (change)="importFile($event)">
+  </label>
+  }
+  @if (draft(); as article) {
+    <nav class="workflow-status" aria-label="Etapas do artigo">
+      <span [class.current]="step() === 'edit'" [attr.aria-current]="step() === 'edit' ? 'step' : null">1 · Escrever</span>
+      <span [class.current]="step() === 'review'" [attr.aria-current]="step() === 'review' ? 'step' : null">2 · Revisar</span>
+      <span [class.current]="step() === 'publication'" [attr.aria-current]="step() === 'publication' ? 'step' : null">3 · Preparar publicação</span>
+    </nav>
+    <p class="identity">{{ article.projectId }} · {{ article.contentType }} · DRAFT · REV {{ article.revision }} · {{ dirty() ? 'Alterações pendentes' : (stored() ? 'Salvo no simulador' : 'Rascunho local — ainda não persistido') }}</p>
+    <div class="actions" aria-label="Idioma">
+      <button type="button" [disabled]="guidedBusy() || locked()" [attr.aria-pressed]="language() === 'pt'" (click)="language.set('pt')">Português</button>
+      <button type="button" [disabled]="guidedBusy() || locked()" [attr.aria-pressed]="language() === 'en'" (click)="language.set('en')">English</button>
+    </div>
+    @if (step() === 'edit') {
+      <div class="editor-grid">
+      <div class="fields">
+        <label>Título <input [value]="article.editorial[language()].title" maxlength="160" [disabled]="guidedBusy() || locked()" (input)="edit(language(), 'title', $any($event.target).value)"></label>
+        <label>Resumo <textarea rows="3" maxlength="600" [value]="article.editorial[language()].summary" [disabled]="guidedBusy() || locked()" (input)="edit(language(), 'summary', $any($event.target).value)"></textarea></label>
+        <label>Markdown <textarea class="markdown" rows="16" maxlength="50000" [value]="article.editorial[language()].markdown" [disabled]="guidedBusy() || locked()" (input)="edit(language(), 'markdown', $any($event.target).value)"></textarea></label>
+        <p class="identity">{{ article.editorial[language()].markdown.length }} / 50000</p>
+      </div>
+      <div class="preview">
+        <h3>Prévia HTML</h3>
+        @if (preview(); as rendered) {
+          <p class="identity">{{ rendered.languages[language()].status }} · {{ rendered.languages[language()].diagnostic?.sanitization ?? '—' }}</p>
+          <h3>{{ rendered.languages[language()].title }}</h3>
+          <p>{{ rendered.languages[language()].summary }}</p>
+          @if (rendered.languages[language()].status === 'RENDERED') {
+            <div class="rendered" [innerHTML]="rendered.languages[language()].html ?? ''"></div>
+          }
+        } @else { <p>Prévia ainda não gerada ou invalidada por edição.</p> }
+      </div>
+      </div>
+      <section class="review next-step">
+        @if (missingFields().length) { <p class="warning">Preencha: {{ missingFields().join(', ') }}</p> }
+        @if (!article.evidenceReference) { <p class="identity">Ao preparar a revisão, você autoriza consultar e vincular a evidência sintética no simulador local. Fora da simulação, vincule-a nas opções avançadas.</p> }
+        @if (review(); as result) { @for (issue of result.issues; track issue) { <p class="warning">{{ issue }}</p> } }
+        <div class="actions">
+          <button class="primary" type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !!missingFields().length" (click)="prepareReview()">{{ article.evidenceReference ? 'Preparar revisão' : 'Consultar evidência e preparar revisão' }}</button>
+          <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || (!!stored() && !dirty())" (click)="saveDraftGuided()">Salvar rascunho</button>
+        </div>
+      </section>
+    } @else if (step() === 'review') {
+      <section class="review">
+        <h3>Revise o texto em Português e English</h3>
+        <p>Confira os dois idiomas antes de confirmar a leitura. Aprovação somente simulada.</p>
+      <div class="preview">
+        <h3>Prévia HTML</h3>
+        @if (preview(); as rendered) {
+          <p class="identity">{{ rendered.languages[language()].status }} · {{ rendered.languages[language()].diagnostic?.sanitization ?? '—' }}</p>
+          <h3>{{ rendered.languages[language()].title }}</h3>
+          <p>{{ rendered.languages[language()].summary }}</p>
+          @if (rendered.languages[language()].status === 'RENDERED') {
+            <div class="rendered" [innerHTML]="rendered.languages[language()].html ?? ''"></div>
+          }
+        } @else { <p>Prévia ainda não gerada ou invalidada por edição.</p> }
+      </div>
+        <div class="actions">
+          <button type="button" [disabled]="guidedBusy() || locked()" (click)="returnToEditor()">Voltar para edição</button>
+          <button class="primary" type="button" [disabled]="!canConfirmReviewedRevision()" (click)="confirmReviewedRevision()">{{ simulation() && !approved() ? 'Confirmar leitura e aprovar (local)' : 'Confirmar leitura' }}</button>
+        </div>
+        @if (!canConfirmReviewedRevision()) { <p class="warning">A revisão atual precisa estar salva e validada. Volte à edição se necessário.</p> }
+      </section>
+    } @else {
+      <p>{{ approved() ? 'Revisão aprovada na simulação local.' : 'Leitura local confirmada; sem aprovação de produção.' }}</p>
+      <button type="button" [disabled]="guidedBusy() || locked()" (click)="returnToEditor()">Voltar para edição</button>
+    <section class="review" aria-labelledby="publication-heading">
+      <h3 id="publication-heading">Preparar publicação — somente local</h3>
+      <p class="warning">Material para revisão, não aprovado para publicação. Nenhuma plataforma será acionada.</p>
+      @if (!canPreparePublication()) { <p class="identity">Conclua a revisão e confirme a leitura local para habilitar o pacote.</p> }
+      <label>Destino
+        <select [value]="publicationTarget()" [disabled]="guidedBusy() || locked()" (change)="selectPublicationTarget($any($event.target).value)">
+          @for (target of publicationTargets; track target) { <option [value]="target">{{ target }}</option> }
+        </select>
+      </label>
+      <p>Idioma para o próximo pacote: {{ language() === 'pt' ? 'Português' : 'English' }}</p>
+      <button type="button" [disabled]="guidedBusy() || !canPreparePublication()" (click)="preparePublication()">Preparar texto para copiar</button>
+      @if (publicationPackage(); as pkg) {
+        <p class="identity">{{ pkg.target }} · {{ pkg.language }} · {{ pkg.state }} · REV {{ pkg.revision }}</p>
+        <label>Texto preparado (selecionável para cópia)
+          <textarea readonly rows="10" [value]="pkg.text"></textarea>
+        </label>
+        <p class="identity">Digest: {{ pkg.sourceDigest }}</p>
+        <button type="button" [disabled]="guidedBusy() || locked()" (click)="exportPublicationPackage()">EXPORTAR PACOTE JSON</button>
+      }
+    </section>
+    }
+    @if (!simulation()) {
+      <section class="review" aria-labelledby="linkedin-live-heading">
+        <h3 id="linkedin-live-heading">LinkedIn pessoal — publicar resumo</h3>
+        <p>Post público com título e resumo no idioma selecionado. Aprovação exclusiva deste post; não publica o artigo completo nem referências técnicas locais.</p>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="previewLinkedIn()">Revisar post / consultar entrega</button>
+        @if (linkedinPreview(); as p) {
+          @if (p.language === language()) {
+            <label>Texto exato da publicação<textarea readonly rows="6" [value]="p.text"></textarea></label>
+            <button class="primary" type="button" [disabled]="!canPublishLinkedIn()" (click)="publishLinkedIn()">Publicar no LinkedIn</button>
+            @if (linkedinReceipt(); as r) {
+              <p role="status">Entrega LinkedIn: {{ r.state }}</p>
+              @if (r.url) { <a [href]="r.url" target="_blank" rel="noopener noreferrer">Ver publicação</a> }
+              @if (r.state !== 'NOT_STARTED' && r.state !== 'PUBLISHED') { <p class="warning">Não reenviar. Verifique o histórico e o perfil antes de qualquer nova tentativa.</p> }
+            }
+          }
+        }
+        @if (linkedinNotice()) { <p role="status">{{ linkedinNotice() }}</p> }
+      </section>
+    }
+    <details class="advanced"><summary>Ferramentas avançadas e cópia de segurança</summary>
+      <div class="actions">
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="checkSimulation()">Verificar simulador</button>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="renderPreview()">Atualizar prévia PT/EN</button>
+        <button type="button" [disabled]="guidedBusy() || locked()" (click)="exportTranslationPrompt()">Exportar para tradução</button>
+        <button type="button" [disabled]="guidedBusy() || locked()" (click)="exportDraft()">Exportar JSON</button>
+        <button type="button" [disabled]="guidedBusy() || locked()" (click)="discard()">Encerrar rascunho</button>
+      </div>
+    <section class="evidence">
+      <h3>Referência técnica</h3>
+      @if (article.evidenceReference; as reference) {
+        <p class="identity">SHA: {{ reference.commitSha }} · Tag: {{ reference.releaseTag ?? 'NONE' }}</p>
+        <p>Referência local; verificação definitiva pendente.</p>
+        <button type="button" [disabled]="guidedBusy() || locked()" (click)="unlinkEvidence()">REMOVER REFERÊNCIA</button>
+      }
+      <button type="button" [disabled]="guidedBusy() || locked() || !candidateAvailable()" (click)="linkEvidence()">USAR EVIDÊNCIA OBSERVADA</button>
+      <div class="actions">
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !observeEvidence" (click)="consultEvidence()">Consultar evidências deste projeto</button>
+      </div>
+      <p class="identity">{{ candidateAvailable() ? 'Referência disponível. Confirme em Usar evidência observada.' : 'Consulte as evidências para habilitar a vinculação. Em simulação, as evidências são sintéticas.' }}</p>
+    </section>
+      @if (review(); as result) { <p class="identity">{{ result.status }} · Digest: {{ result.sourceDigest }}</p> }
+    </details>
+    @if (simulation()) {
+        <details class="advanced"><summary>Portfólio: snapshots e maturidade do projeto</summary>
+        <p class="identity">Operação separada da preparação editorial. Exige aprovação da revisão salva.</p>
+        <label>Maturidade do projeto (somente snapshot simulado)
+          <select [value]="maturity()" [disabled]="guidedBusy() || locked()" (change)="selectMaturity($any($event.target).value)">
+            @for (item of maturityOptions; track item) { <option [value]="item">{{ item }}</option> }
+          </select>
+        </label>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !approved() || dirty() || !stored()" (click)="publishStored()">ATIVAR SNAPSHOT SIMULADO</button>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="refreshSnapshots()">ATUALIZAR SNAPSHOTS</button>
+        @for (snapshot of snapshots(); track snapshot.snapshotId) {
+          <p>{{ snapshot.snapshotId }} · REV {{ snapshot.sourceRevision }} · {{ activeSnapshot() === snapshot.snapshotId ? 'ATIVO' : 'HISTÓRICO' }}
+            <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || activeSnapshot() === snapshot.snapshotId" (click)="rollbackStored(snapshot.snapshotId)">RESTAURAR SNAPSHOT</button></p>
+        }
+        </details>
+        <details class="advanced"><summary>Histórico de preparação persistido</summary>
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !stored()" (click)="refreshPersistedHistory()">Carregar histórico persistido</button>
+        @for (entry of persistedHistory(); track $index) {
+          <p>{{ entry.preparedAt }} · {{ entry.target }} · {{ entry.language }} · REV {{ entry.revision }} · {{ entry.state }}</p>
+        }
+        </details>
+    }
+    <p class="identity">A simulação editorial não autoriza escrita no Firestore nem publicação externa.</p>
+  }
+  @if (preparationHistory().length) {
+    <details class="advanced"><summary>Histórico desta sessão</summary>
+      <h3 id="history-heading">Histórico local de preparação</h3>
+      <p>Até 100 preparações nesta sessão do componente. Não é histórico de publicações externas.</p>
+      @for (entry of preparationHistory(); track $index) {
+        <p class="identity">{{ entry.preparedAt }} · {{ entry.projectId }} · {{ entry.target }} · {{ entry.language }} · {{ entry.state }}</p>
+      }
+      <button type="button" [disabled]="guidedBusy() || locked()" (click)="exportPreparationHistory()">EXPORTAR HISTÓRICO JSON</button>
+    </details>
+  }
+  @if (guidedBusy()) { <p role="status">Preparando revisão…</p> }
+  @if (sessionExpired()) { <p class="warning" role="status">Sessão expirada. Exporte o JSON e retorne ao Admin.</p> }
+  @if (busy()) { <p role="status">Processando conteúdo…</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+</section>
