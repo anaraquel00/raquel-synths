@@ -60,6 +60,24 @@
       <button type="button" [disabled]="guidedBusy() || locked()" [attr.aria-pressed]="language() === 'en'" (click)="language.set('en')">English</button>
     </div>
     @if (step() === 'edit') {
+      @if (!simulation()) {
+        <section class="review" aria-label="Tradução PT/EN">
+          <h3>Text Translator — PT ↔ EN</h3>
+          <p>Traduz título, resumo e corpo para {{ language() === 'pt' ? 'English' : 'Português' }}. Código, links completos e alguns identificadores ficam intactos; revise termos técnicos e formatação.</p>
+          <p>{{ translationSourceLength() }} / {{ translationLimit }} caracteres de origem</p>
+          <button type="button" [disabled]="!canTranslate()" (click)="translateArticle()">{{ language() === 'pt' ? 'Traduzir para English' : 'Traduzir para Português' }}</button>
+          @if (translationCandidate(); as t) {
+            @if (canApplyTranslation()) {
+              <label>Título traduzido<input readonly [value]="t.fields.title"></label>
+              <label>Resumo traduzido<textarea readonly rows="3" [value]="t.fields.summary"></textarea></label>
+              <label>Markdown traduzido<textarea readonly rows="12" [value]="t.fields.markdown"></textarea></label>
+              <button type="button" (click)="applyTranslation()">Aplicar tradução</button>
+            }
+            <button type="button" (click)="cancelTranslation()">Descartar tradução</button>
+          }
+          @if (translationNotice()) { <p role="status">{{ translationNotice() }}</p> }
+        </section>
+      }
       <div class="editor-grid">
       <div class="fields">
         <label>Título <input [value]="article.editorial[language()].title" maxlength="160" [disabled]="guidedBusy() || locked()" (input)="edit(language(), 'title', $any($event.target).value)"></label>
@@ -136,8 +154,8 @@
     @if (!simulation()) {
       <section class="review" aria-labelledby="linkedin-live-heading">
         <h3 id="linkedin-live-heading">LinkedIn pessoal — publicar texto integral</h3>
-        <p>Post público no feed com título e corpo completo no idioma selecionado. O Markdown será enviado como texto, sem formatação de artigo nativo. Aprovação exclusiva deste post; nenhuma referência técnica local é anexada automaticamente.</p>
-        <p aria-live="polite">{{ linkedinPostText().length }} / {{ linkedinPostLimit }} caracteres (título + corpo)</p>
+        <p>Post público no feed com título e corpo completo no idioma selecionado. O LinkedIn Text Formatter converte marcadores Markdown comuns em texto simples; não é um artigo nativo. Aprovação exclusiva deste post; nenhuma referência técnica local é anexada automaticamente.</p>
+        <p aria-live="polite">{{ linkedinPostText().length }} / {{ linkedinPostLimit }} caracteres (texto formatado)</p>
         @if (linkedinPostText().length > linkedinPostLimit) { <p class="warning">Limite excedido. Reduza o texto em {{ linkedinPostText().length - linkedinPostLimit }} caracteres. Nada será cortado automaticamente.</p> }
         <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !linkedinPostValid()" (click)="previewLinkedIn()">Revisar post / consultar entrega</button>
         @if (linkedinPreview(); as p) {

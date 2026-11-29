@@ -203,11 +203,11 @@ describe('Engineering Content Studio', () => {
   });
 
   it('previews a separate LinkedIn post and requires explicit confirmation; edits invalidate approval', async () => {
-    await create(); c.edit('pt','title','Title'); c.edit('pt','summary','Summary'); c.edit('pt','markdown','Full article');
+    await create(); c.edit('pt','title','Title'); c.edit('pt','summary','Summary'); c.edit('pt','markdown','## Full article');
     const wrap=(result:unknown)=>({source:'LINKEDIN_EDITORIAL',result});
     network.and.callFake(async (input:any)=>{
       if(input.action==='linkedin-status') return wrap({enabled:true});
-      if(input.action==='linkedin-preview') return wrap({articleId:id,revision:1,language:'pt',text:'Title\n\nFull article',approvalDigest:digest});
+      if(input.action==='linkedin-preview') return wrap({articleId:id,revision:1,language:'pt',text:'Title\n\nFULL ARTICLE',approvalDigest:digest});
       if(input.action==='linkedin-delivery') return wrap({state:'NOT_STARTED'});
       if(input.action==='linkedin-publish') { expect(input.ownerConfirmation).toBeTrue(); expect(input.approvalDigest).toBe(digest); return wrap({state:'PUBLISHED',url:'https://www.linkedin.com/feed/update/urn:li:share:123/'}); }
       throw Error('unexpected action');
@@ -224,6 +224,16 @@ describe('Engineering Content Studio', () => {
     c.edit('pt','markdown','x'.repeat(2994)); expect(c.linkedinPostText().length).toBe(3001); expect(c.linkedinPostValid()).toBeFalse();
     network.and.resolveTo({source:'LINKEDIN_EDITORIAL',result:{enabled:true}});
     await c.previewLinkedIn(); expect(network.calls.count()).toBe(2); expect(c.linkedinNotice()).toContain('3.000'); expect(c.canPublishLinkedIn()).toBeFalse();
+  });
+  it('previews translation and requires explicit apply without changing source', async () => {
+    await create(); c.edit('pt','title','Título'); c.edit('pt','summary','Resumo'); c.edit('pt','markdown','## Texto');
+    const confirm=spyOn(window,'confirm').and.returnValue(true);
+    network.and.resolveTo({source:'ENGINEERING_TRANSLATION',result:{articleId:id,revision:1,source:'pt',target:'en',fields:{title:'Title',summary:'Summary',markdown:'## Text'}}});
+    await c.translateArticle(); expect(c.translationCandidate()?.fields.markdown).toBe('## Text');
+    expect(c.draft()?.editorial.en.title).toBe('');
+    confirm.and.returnValue(false); c.applyTranslation(); expect(c.draft()?.editorial.en.title).toBe('');
+    confirm.and.returnValue(true); c.applyTranslation(); expect(c.draft()?.editorial.en.title).toBe('Title');
+    expect(c.draft()?.editorial.pt.markdown).toBe('## Texto'); expect(c.language()).toBe('en');
   });
   it('blocks LinkedIn in simulation and when server capability is disabled', async () => {
     await create(); c.simulation.set(true); await c.previewLinkedIn(); expect(network.calls.count()).toBe(1);
