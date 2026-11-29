@@ -11,6 +11,12 @@ import {
 } from '../../lib/system-logs/editorial-html.js';
 import { isPublicationEligible } from '../../shared/editorial-publication.js';
 
+import {
+  structuredImportEnabled,
+  readStructuredGoogleDoc,
+  parseStructuredSystemLogImport
+} from '../../lib/editorial/system-log-import.js';
+
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || 'raquel-synths-platform';
 const COLLECTION = 'logs';
 const SESSION_COOKIE = '__Host-rqs_admin_session';
@@ -139,9 +145,68 @@ async function listDocuments() {
   const { drive } = await driveClient(); const result = await drive.files.list({ q: `'${DRIVE_FOLDER_ID}' in parents and trashed = false and mimeType = 'application/vnd.google-apps.document'`, fields: 'files(id,name,modifiedTime,mimeType,webViewLink)', orderBy: 'modifiedTime desc', pageSize: 100, spaces: 'drive' });
   return (result.data.files || []).map(file => ({ documentId: file.id, name: file.name, modifiedTime: file.modifiedTime, webViewLink: file.webViewLink }));
 }
-async function documentText(documentId) {
+async function documentText(documentId, structured = false) {
   const { drive, docs } = await driveClient(); const metadata = await drive.files.get({ fileId: documentId, fields: 'id,parents,mimeType,modifiedTime' });
   if (metadata.data.mimeType !== 'application/vnd.google-apps.document' || !(metadata.data.parents || []).includes(DRIVE_FOLDER_ID)) throw new SystemLogsError(404, 'DOCUMENT_NOT_IN_SYSTEM_LOGS_FOLDER', 'Documento não pertence à pasta System Logs.');
+  if (structured) {
+    const modifiedTime = metadata.data.modifiedTime;
+
+    if (!modifiedTime) {
+      throw new SystemLogsError(
+        409,
+        'SOURCE_REVISION_UNAVAILABLE',
+        'Não foi possível verificar a revisão do documento.'
+      );
+    }
+
+    let document;
+
+    try {
+      document = await readStructuredGoogleDoc(
+        docs,
+        documentId
+      );
+    } catch (error) {
+      if (error.message === 'DOCS_SINGLE_TAB_REQUIRED') {
+        throw new SystemLogsError(
+          400,
+          'DOCS_SINGLE_TAB_REQUIRED',
+          'Utilize um documento com uma única aba.'
+        );
+      }
+
+      if (error.message === 'DOCS_INVALID_CONTENT') {
+        throw new SystemLogsError(
+          400,
+          'DOCS_INVALID_CONTENT',
+          'Estrutura do documento inválida.'
+        );
+      }
+
+      throw error;
+    }
+
+    const latest = await drive.files.get({
+      fileId: documentId,
+      fields: 'id,parents,mimeType,modifiedTime'
+    });
+
+    if (
+      latest.data.modifiedTime !== modifiedTime ||
+      latest.data.mimeType !==
+        'application/vnd.google-apps.document' ||
+      !(latest.data.parents || []).includes(DRIVE_FOLDER_ID)
+    ) {
+      throw new SystemLogsError(
+        409,
+        'SOURCE_CHANGED_DURING_IMPORT',
+        'O documento foi alterado durante a importação.'
+      );
+    }
+
+    return { document, modifiedTime };
+  }
+
   const result = await docs.documents.get({ documentId });
   return { text: (result.data.body?.content || []).map(block => (block.paragraph?.elements || []).map(element => element.textRun?.content || '').join('')).join(''), modifiedTime: metadata.data.modifiedTime || '' };
 }
@@ -341,11 +406,89 @@ function normalizePayload(payload) {
     en: normalizeLanguagePayload(payload?.en)
   };
 }
+async function verifyStructuredSource(
+  payload,
+  source,
+  readDocument
+) {
+  if (
+    typeof source?.documentId !== 'string' ||
+    !source.documentId ||
+    typeof source.modifiedTime !== 'string' ||
+    !source.modifiedTime
+  ) {
+    throw new SystemLogsError(
+      400,
+      'INVALID_SOURCE',
+      'Fonte editorial inválida.'
+    );
+  }
+
+  const current = await readDocument(
+    source.documentId,
+    true
+  );
+
+  if (current.modifiedTime !== source.modifiedTime) {
+    throw new SystemLogsError(
+      409,
+      'DRY_RUN_REQUIRED',
+      'O documento foi alterado. Carregue-o novamente.'
+    );
+  }
+
+  let parsed;
+
+  try {
+    parsed = parseStructuredSystemLogImport(
+      current.document
+    ).parsed;
+  } catch {
+    throw new SystemLogsError(
+      409,
+      'SOURCE_VALIDATION_FAILED',
+      'A fonte editorial não é mais válida.'
+    );
+  }
+
+  const expected = normalizePayload(parsed);
+
+  if (JSON.stringify(expected) !== JSON.stringify(payload)) {
+    throw new SystemLogsError(
+      409,
+      'SOURCE_PAYLOAD_MISMATCH',
+      'O conteúdo diverge da fonte. Carregue-o novamente.'
+    );
+  }
+
+  return parsed;
+}
+
+export function systemLogsValidationOnly(
+  env = process.env
+) {
+  return (
+    env.VERCEL_ENV === 'preview' ||
+    env.RQS_SYSTEM_LOGS_VALIDATION_ONLY === 'true'
+  );
+}
+
+function requireSystemLogsWriteAllowed() {
+  if (systemLogsValidationOnly()) {
+    throw new SystemLogsError(
+      403,
+      'VALIDATION_ONLY',
+      'Publicação bloqueada no ambiente de homologação.'
+    );
+  }
+}
+
 function digest(payload) { return createHmac('sha256', secret()).update(JSON.stringify(payload)).digest('base64url'); }
-function makeDryRunToken(payload, source) { const data = Buffer.from(JSON.stringify({ digest: digest(payload), source, expiresAt: Date.now() + DRY_RUN_TTL, nonce: randomUUID() })).toString('base64url'); return `${data}.${createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url')}`; }
-function verifyToken(token, payload, source) { const [data, sig, ...extra] = String(token || '').split('.'); if (!data || !sig || extra.length || !safeEqual(sig, createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url'))) return false; try { const value = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); return Number(value.expiresAt) > Date.now() && value.digest === digest(payload) && JSON.stringify(value.source) === JSON.stringify(source); } catch { return false; } }
+function makeDryRunToken(payload, source, structured) { const data = Buffer.from(JSON.stringify({ digest: digest(payload), source, structured, expiresAt: Date.now() + DRY_RUN_TTL, nonce: randomUUID() })).toString('base64url'); return `${data}.${createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url')}`; }
+function verifyToken(token, payload, source, structured) { const [data, sig, ...extra] = String(token || '').split('.'); if (!data || !sig || extra.length || !safeEqual(sig, createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url'))) return false; try { const value = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); return value.structured === structured && Number(value.expiresAt) > Date.now() && value.digest === digest(payload) && JSON.stringify(value.source) === JSON.stringify(source); } catch { return false; } }
 function firestoreFields(payload) { const string = value => ({ stringValue: value }); const map = value => ({ mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, string(item)])) } }); return { published: { booleanValue: true }, date: string(payload.date), image: string(payload.image), pt: map(payload.pt), en: map(payload.en) }; }
 async function firestoreCreate(payload) {
+  requireSystemLogsWriteAllowed();
   const auth = await firestoreAuth().getClient(); const token = await auth.getAccessToken(); const url = new URL(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(PROJECT_ID)}/databases/(default)/documents/${COLLECTION}`); url.searchParams.set('documentId', docId(payload.date));
   const response = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${typeof token === 'string' ? token : token.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: firestoreFields(payload) }) });
   if (response.status === 409) throw new SystemLogsError(409, 'DOCUMENT_ALREADY_EXISTS', 'O documentId já existe.', { FIRESTORE_HTTP_STATUS: 409 });
@@ -361,7 +504,12 @@ async function firestoreCreate(payload) {
 }
 
 export { parseSystemLogDocument, releaseDate, docId, firestoreFields, validateTechContent, secret, requireOrigin, requireSession, requireCsrf, body };
-export default async function handler(req, res) {
+export function createSystemLogsHandler({
+  readDocument = documentText,
+  writeDocument = firestoreCreate,
+  isStructured = structuredImportEnabled
+} = {}) {
+  return async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Origin, Sec-Fetch-Site'); res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
     if (req.method !== 'POST') throw new SystemLogsError(405, 'METHOD_NOT_ALLOWED', 'Método não permitido.');
@@ -395,7 +543,51 @@ export default async function handler(req, res) {
     const session = requireSession(req, key); requireCsrf(req, session);
     if (action === 'logout') { res.setHeader('Set-Cookie', expiredCookies()); return res.status(200).json({ authenticated: false }); }
     if (action === 'list') return res.status(200).json({ documents: await listDocuments() });
-    if (action === 'load') { const document = await documentText(input.documentId); return res.status(200).json({ documentId: input.documentId, modifiedTime: document.modifiedTime, parsed: parseSystemLogDocument(document.text) }); }
+    if (action === 'load') {
+      const structured = isStructured();
+
+      const source = await readDocument(
+        input.documentId,
+        structured
+      );
+
+      let parsed;
+      let importFormats;
+
+      if (structured) {
+        try {
+          const imported = parseStructuredSystemLogImport(
+            source.document
+          );
+
+          parsed = imported.parsed;
+          importFormats = imported.importFormats;
+        } catch (error) {
+          const reason = String(error.message || '')
+            .split(':')[0];
+
+          throw new SystemLogsError(
+            400,
+            'STRUCTURED_IMPORT_REJECTED',
+            'Revise a estrutura editorial do documento.',
+            {
+              reason: /^[A-Z][A-Z0-9_]{1,79}$/.test(reason)
+                ? reason
+                : 'EDITORIAL_VALIDATION_FAILED'
+            }
+          );
+        }
+      } else {
+        parsed = parseSystemLogDocument(source.text);
+      }
+
+      return res.status(200).json({
+        documentId: input.documentId,
+        modifiedTime: source.modifiedTime,
+        ...(importFormats ? { importFormats } : {}),
+        parsed
+      });
+    }
     if (action === 'dry-run') {
       const finalPayload = normalizePayload(input.payload);
       const source = {
@@ -407,8 +599,18 @@ export default async function handler(req, res) {
         throw new SystemLogsError(400, 'INVALID_PAYLOAD', 'Payload ou fonte do Drive inválida.');
       }
 
-      const ptTechContent = techContentDiagnostic(input.payload?.pt);
-      const enTechContent = techContentDiagnostic(input.payload?.en);
+      const structured = isStructured();
+
+      const verified = structured
+        ? await verifyStructuredSource(
+            finalPayload,
+            source,
+            readDocument
+          )
+        : input.payload;
+
+      const ptTechContent = techContentDiagnostic(verified?.pt);
+      const enTechContent = techContentDiagnostic(verified?.en);
       const checks = {
         documentId: docId(finalPayload.date),
         sourceDocument: input.sourceDocument || '',
@@ -442,9 +644,12 @@ export default async function handler(req, res) {
       return res.status(200).json({
         checks,
         firestore,
-        dryRunToken: firestore === 'WOULD CREATE'
-          ? makeDryRunToken(finalPayload, source)
-          : null,
+        validationOnly: systemLogsValidationOnly(),
+        dryRunToken:
+          firestore === 'WOULD CREATE' &&
+          !systemLogsValidationOnly()
+            ? makeDryRunToken(finalPayload, source, structured)
+            : null,
         preview: {
           pt: finalPayload.pt.techContent,
           en: finalPayload.en.techContent
@@ -453,7 +658,58 @@ export default async function handler(req, res) {
         source
       });
     }
-    if (action === 'create') { const payload = input.payload; const source = input.source; if (!verifyToken(input.dryRunToken, payload, source)) throw new SystemLogsError(409, 'DRY_RUN_REQUIRED', 'Execute o DRY RUN novamente.'); const current = await documentText(source.documentId); if (current.modifiedTime !== source.modifiedTime) throw new SystemLogsError(409, 'DRY_RUN_REQUIRED', 'O Google Doc foi alterado depois do DRY RUN.'); await firestoreCreate(payload); return res.status(201).json({ documentId: docId(payload.date), firestore: 'CREATED' }); }
+    if (action === 'create') {
+      requireSystemLogsWriteAllowed();
+
+      const payload = input.payload;
+      const source = input.source;
+      const structured = isStructured();
+
+      if (!verifyToken(
+        input.dryRunToken,
+        payload,
+        source,
+        structured
+      )) {
+        throw new SystemLogsError(
+          409,
+          'DRY_RUN_REQUIRED',
+          'Execute o DRY RUN novamente.'
+        );
+      }
+
+      if (structured) {
+        await verifyStructuredSource(
+          payload,
+          source,
+          readDocument
+        );
+      } else {
+        const current = await readDocument(
+          source.documentId,
+          false
+        );
+
+        if (current.modifiedTime !== source.modifiedTime) {
+          throw new SystemLogsError(
+            409,
+            'DRY_RUN_REQUIRED',
+            'O Google Doc foi alterado depois do DRY RUN.'
+          );
+        }
+      }
+
+      await writeDocument(payload);
+
+      return res.status(201).json({
+        documentId: docId(payload.date),
+        firestore: 'CREATED'
+      });
+    }
     throw new SystemLogsError(400, 'INVALID_ACTION', 'Ação inválida.');
   } catch (error) { const failure = error instanceof SystemLogsError ? error : new SystemLogsError(500, 'INTERNAL_ERROR', 'Falha interna no módulo System Logs.'); return res.status(failure.status).json({ error: failure.code, message: failure.message, ...(failure.details || {}) }); }
 }
+
+}
+
+export default createSystemLogsHandler();

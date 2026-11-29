@@ -1,0 +1,260 @@
+<main class="engineering-admin">
+  <a class="back-link" routerLink="/admin">
+    ← Painel Admin
+  </a>
+
+  <header>
+    <p class="eyebrow">RQS ADMIN / MODULE 06</p>
+    <h1>Engineering Portfolio</h1>
+    <p class="lede">
+      Projetos open source, documentação técnica
+      e evidências profissionais.
+    </p>
+  </header>
+
+  @if (!checked()) {
+    <p role="status">Validando sessão administrativa…</p>
+  } @else if (authenticated()) {
+    <section class="policy">
+      <strong>STRICT READ-ONLY</strong>
+      <p>
+        Edição do artigo ainda local. Publicação de resumo no LinkedIn
+        disponível somente quando o servidor autorizar.
+      </p>
+    </section>
+
+    <app-engineering-content-studio
+      [projects]="projects()"
+      [observations]="observations()"
+      [request]="contentRequest"
+      [observeEvidence]="contentObserveEvidence"
+      [externalBusyCheck]="contentBusy"
+      [externalBusy]="busy()" />
+
+    <details class="registry-tools"><summary>Projetos, evidências e controles técnicos</summary>
+    <section class="metrics"
+      aria-label="Indicadores do Engineering Portfolio">
+
+      <article>
+        <p>PROJETOS AUTORIZADOS</p>
+        <strong>
+          {{ projects().length || '—' }}
+        </strong>
+      </article>
+
+      <article>
+        <p>REGISTROS INICIALIZADOS</p>
+        <strong>
+          {{ initializedCount() ?? '—' }}
+        </strong>
+      </article>
+
+      <article>
+        <p>PERSISTÊNCIA</p>
+        <strong class="small-value">
+          {{ storage() !== null ? 'QUERIED' : 'NOT QUERIED' }}
+        </strong>
+      </article>
+
+      <article>
+        <p>WRITES</p>
+        <strong class="small-value">DISABLED</strong>
+      </article>
+    </section>
+
+    <section class="registry">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">PROJECT REGISTRY</p>
+          <h2>Repositórios autorizados</h2>
+        </div>
+
+        <div class="actions">
+          <button
+            type="button"
+            [disabled]="busy()"
+            (click)="refreshRegistry()">
+            ATUALIZAR REGISTRY
+          </button>
+
+          <button
+            type="button"
+            [disabled]="busy() || projects().length !== 4"
+            (click)="queryStorage()">
+            CONSULTAR FIRESTORE
+          </button>
+        </div>
+      </div>
+
+      @if (busy()) {
+        <p role="status">Consultando dados…</p>
+      }
+
+      <div class="project-grid">
+        @for (project of projects(); track project.id) {
+          <article class="project-card">
+            <p class="project-id">{{ project.id }}</p>
+            <h3>{{ project.title }}</h3>
+
+            <p>Licença registrada: {{ project.license }}</p>
+
+            <a
+              [href]="project.repositoryUrl"
+              target="_blank"
+              rel="noopener noreferrer">
+              Ver repositório no GitHub ↗
+            </a>
+
+            <section class="evidence-panel">
+              <p class="eyebrow">GITHUB EVIDENCE</p>
+
+              <p class="repository-identity">
+                Repository ID: {{ project.repositoryId }}
+              </p>
+
+              <button
+                type="button"
+                [disabled]="busy()"
+                (click)="observeProjectEvidence(project.id)">
+                {{
+                  observingProject() === project.id
+                    ? 'CONSULTANDO…'
+                    : 'CONSULTAR EVIDÊNCIAS'
+                }}
+              </button>
+
+              @if (observations()[project.id]; as evidence) {
+                <dl>
+                  <dt>Branch padrão</dt>
+                  <dd>{{ evidence.defaultBranch }}</dd>
+
+                  <dt>HEAD SHA</dt>
+                  <dd>
+                    <a
+                      [href]="evidence.commitUrl"
+                      target="_blank"
+                      rel="noopener noreferrer">
+                      {{ evidence.commitSha }}
+                    </a>
+                  </dd>
+
+                  <dt>Licença esperada</dt>
+                  <dd>{{ evidence.expectedLicense }}</dd>
+
+                  <dt>Licença observada</dt>
+                  <dd>{{ evidence.observedLicense ?? 'UNKNOWN' }}</dd>
+
+                  <dt>Correspondência</dt>
+                  <dd
+                    [class.evidence-hold]="!evidence.licenseMatches">
+                    {{ evidence.licenseMatches ? 'MATCH' : 'HOLD' }}
+                  </dd>
+
+                  <dt>Arquivado no GitHub</dt>
+                  <dd>{{ evidence.archived ? 'YES' : 'NO' }}</dd>
+
+                  <dt>Latest release</dt>
+                  <dd>{{ evidence.releaseStatus }}</dd>
+
+                  @if (evidence.release; as release) {
+                    <dt>Release tag</dt>
+                    <dd>{{ release.tagName }}</dd>
+
+                    <dt>Release SHA</dt>
+                    <dd>{{ release.commitSha }}</dd>
+
+                    <dt>Publicado em</dt>
+                    <dd>{{ release.publishedAt }}</dd>
+                  }
+
+                  <dt>Verificado em</dt>
+                  <dd>{{ evidence.verifiedAt }}</dd>
+
+                  <dt>Evidence candidate</dt>
+                  <dd>
+                    {{ evidence.evidenceCandidate ? 'AVAILABLE' : 'HOLD' }}
+                  </dd>
+                </dl>
+
+                <p class="comparison">
+                  COMPARISON:
+                  {{ evidenceComparison(project.id) }}
+                </p>
+
+                <p class="evidence-policy">
+                  NOT WRITTEN · PUBLICATION UNCHANGED
+                </p>
+
+              } @else if (evidenceErrors()[project.id]) {
+                <p role="alert" class="evidence-hold">
+                  {{ evidenceErrors()[project.id] }}
+                </p>
+              } @else {
+                <p class="evidence-policy">
+                  NOT OBSERVED
+                </p>
+              }
+            </section>
+
+            @if (storedProject(project.id); as stored) {
+              <p class="storage-status">
+                {{ stored.storageStatus }}
+              </p>
+
+              @if (stored.record; as record) {
+                <dl>
+                  <dt>Maturidade</dt>
+                  <dd>{{ record.maturity }}</dd>
+
+                  <dt>Estado editorial</dt>
+                  <dd>{{ record.publicationStatus }}</dd>
+
+                  <dt>Revisão</dt>
+                  <dd>{{ record.revision }}</dd>
+
+                  <dt>Evidência registrada</dt>
+                  <dd>
+                    {{ record.evidence ? 'PRESENT' : 'NONE' }}
+                  </dd>
+
+                  <dt>Snapshot referenciado</dt>
+                  <dd>
+                    {{ record.publishedSnapshotId ? 'PRESENT' : 'NONE' }}
+                  </dd>
+                </dl>
+              }
+            } @else {
+              <p class="storage-status">
+                AUTHORIZED · NOT QUERIED
+              </p>
+            }
+          </article>
+        }
+      </div>
+
+      <p class="note">
+        O registro estático não comprova a existência
+        de documentos no Firestore.
+        Evidências e referências de snapshots ainda
+        exigem validação independente.
+      </p>
+    </section>
+
+    </details>
+    <section class="future">
+      <p class="eyebrow">PLANNED COMPONENTS</p>
+      <h2>Próximas implementações</h2>
+
+      <ul>
+        <li>Sincronização persistente das evidências GitHub</li>
+        <li>Persistência e aprovação editorial reais — simulador local separado</li>
+        <li>Publication Center &amp; History remoto — não habilitado</li>
+        <li>Public Portfolio Projection em produção — fallback estático preservado</li>
+      </ul>
+    </section>
+  }
+
+  @if (error()) {
+    <p role="alert" class="error">{{ error() }}</p>
+  }
+</main>

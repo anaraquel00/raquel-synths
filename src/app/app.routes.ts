@@ -201,6 +201,17 @@ export const routes: Routes = [
     }
   },
   {
+    path: 'admin/engineering-portfolio',
+    loadComponent: () =>
+      import('./pages/engineering-portfolio-admin/engineering-portfolio-admin')
+        .then(m => m.EngineeringPortfolioAdminComponent),
+    canDeactivate: [(component: { canLeaveContentStudio(): boolean }) => component.canLeaveContentStudio()],
+    title: 'RQS Admin // Engineering Portfolio',
+    data: {
+      robots: 'noindex, nofollow, noarchive'
+    }
+  },
+  {
     path: 'admin/radio',
     loadComponent: () =>
       import('./pages/radio-admin/radio-admin')

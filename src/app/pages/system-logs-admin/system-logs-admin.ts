@@ -1,7 +1,15 @@
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Component, Inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { SafeHtmlPipe } from '../../components/pipes/safe-html.pipe';
+type ImportFormat =
+  | 'markdown'
+  | 'legacy-html'
+  | 'native-rich-text';
+
+interface ImportFormats {
+  pt: ImportFormat;
+  en: ImportFormat;
+}
 
 interface TechContentDiagnostic {
   sourceFormat: 'HTML' | 'PLAIN_TEXT';
@@ -51,6 +59,7 @@ interface DryRunResult {
     en: { techContent: TechContentDiagnostic };
   };
   firestore: string;
+  validationOnly?: boolean;
   dryRunToken: string | null;
   preview: { pt: string; en: string };
   payload: LogPayload;
@@ -60,7 +69,7 @@ interface DryRunResult {
 @Component({
   selector: 'app-system-logs-admin',
   standalone: true,
-  imports: [CommonModule, RouterLink, SafeHtmlPipe],
+  imports: [CommonModule, RouterLink],
   templateUrl: './system-logs-admin.html',
   styleUrl: './system-logs-admin.scss'
 })
@@ -68,13 +77,35 @@ export class SystemLogsAdminComponent implements OnInit {
   readonly authenticated = signal(false);
   readonly checked = signal(false);
   readonly documents = signal<DriveDocument[]>([]);
+  readonly selectedDocumentId = signal('');
   readonly selected = signal<DriveDocument | null>(null);
   readonly parsed = signal<LogPayload | null>(null);
   readonly dryRun = signal<DryRunResult | null>(null);
   readonly preview = signal<'pt' | 'en' | null>(null);
   readonly error = signal('');
   readonly message = signal('');
+  readonly importFormats = signal<ImportFormats | null>(null);
+  readonly operation = signal<
+    'refresh' | 'load' | 'dry-run' | 'create' | 'logout' | null
+  >(null);
+
+  private loadGeneration = 0;
   private csrf = '';
+
+  formatLabel(language: 'pt' | 'en'): string {
+    const format = this.importFormats()?.[language];
+
+    switch (format) {
+      case 'markdown':
+        return 'MARKDOWN';
+      case 'legacy-html':
+        return 'LEGACY HTML';
+      case 'native-rich-text':
+        return 'NATIVE / PLAIN TEXT';
+      default:
+        return 'IMPORTADOR LEGADO';
+    }
+  }
 
   constructor(
     @Inject(PLATFORM_ID) private readonly platformId: object,
@@ -87,31 +118,66 @@ export class SystemLogsAdminComponent implements OnInit {
   }
 
   async logout(): Promise<void> {
+    if (this.operation()) return;
+
+    this.operation.set('logout');
+    this.dryRun.set(null);
+
     try {
       await this.call({ action: 'logout' });
+
+      this.loadGeneration++;
+      this.importFormats.set(null);
       this.authenticated.set(false);
       this.documents.set([]);
+      this.selectedDocumentId.set('');
+      this.selected.set(null);
       this.parsed.set(null);
+      this.preview.set(null);
+      this.csrf = '';
+
       await this.router.navigate(['/admin']);
     } catch (error) {
       this.fail(error);
+    } finally {
+      this.operation.set(null);
     }
   }
 
   async refresh(): Promise<void> {
-    if (!this.authenticated()) return;
+    if (!this.authenticated() || this.operation()) return;
+
+    this.operation.set('refresh');
+    this.error.set('');
 
     try {
-      const result = await this.call<{ documents: DriveDocument[] }>({
+      const result = await this.call<{
+        documents: DriveDocument[];
+      }>({
         action: 'list'
       });
+
       this.documents.set(result.documents);
+      if (!result.documents.some(item => item.documentId === this.selectedDocumentId())) {
+        this.selectedDocumentId.set('');
+      }
     } catch (error) {
       this.fail(error);
+    } finally {
+      this.operation.set(null);
     }
   }
 
   async load(document: DriveDocument): Promise<void> {
+    if (!this.authenticated() || this.operation()) return;
+
+    this.operation.set('load');
+
+    const generation = ++this.loadGeneration;
+
+    this.error.set('');
+    this.message.set('');
+    this.importFormats.set(null);
     this.selected.set(document);
     this.parsed.set(null);
     this.dryRun.set(null);
@@ -121,14 +187,28 @@ export class SystemLogsAdminComponent implements OnInit {
       const result = await this.call<{
         parsed: LogPayload;
         modifiedTime: string;
+        importFormats?: ImportFormats;
       }>({
         action: 'load',
         documentId: document.documentId
       });
-      this.selected.set({ ...document, modifiedTime: result.modifiedTime });
+
+      if (generation !== this.loadGeneration) return;
+
+      this.selected.set({
+        ...document,
+        modifiedTime: result.modifiedTime
+      });
+
       this.parsed.set(result.parsed);
+      this.importFormats.set(result.importFormats ?? null);
+
     } catch (error) {
-      this.fail(error);
+      if (generation === this.loadGeneration) {
+        this.fail(error);
+      }
+    } finally {
+      this.operation.set(null);
     }
   }
 
@@ -140,42 +220,105 @@ export class SystemLogsAdminComponent implements OnInit {
   }
 
   async runDryRun(): Promise<void> {
+    if (!this.authenticated() || this.operation()) return;
+
+    this.dryRun.set(null);
+
     const parsed = this.parsed();
     const source = this.selected();
+
     if (!parsed || !source?.modifiedTime) return;
 
+    this.operation.set('dry-run');
+    this.error.set('');
+    this.message.set('');
+
     try {
-      this.dryRun.set(await this.call<DryRunResult>({
+      const result = await this.call<DryRunResult>({
         action: 'dry-run',
         payload: parsed,
         sourceDocument: source.name,
         sourceDocumentId: source.documentId,
         sourceModifiedTime: source.modifiedTime
-      }));
+      });
+
+      if (
+        result.source?.documentId !== source.documentId ||
+        result.source?.modifiedTime !== source.modifiedTime ||
+        this.selected()?.documentId !== source.documentId ||
+        this.selected()?.modifiedTime !== source.modifiedTime
+      ) {
+        throw new Error(
+          'A resposta do Dry Run não corresponde à fonte atual.'
+        );
+      }
+
+      this.dryRun.set(result);
+
     } catch (error) {
+      this.dryRun.set(null);
       this.fail(error);
+    } finally {
+      this.operation.set(null);
     }
   }
 
   async create(): Promise<void> {
+    if (!this.authenticated() || this.operation()) return;
+
     const result = this.dryRun();
-    if (!result?.dryRunToken || result.firestore !== 'WOULD CREATE') return;
+    const source = this.selected();
+
+    if (
+      !result?.dryRunToken ||
+      result.firestore !== 'WOULD CREATE'
+    ) {
+      return;
+    }
+
+    if (
+      !source?.modifiedTime ||
+      result.source.documentId !== source.documentId ||
+      result.source.modifiedTime !== source.modifiedTime
+    ) {
+      this.dryRun.set(null);
+
+      this.error.set(
+        'A fonte editorial mudou. Execute um novo Dry Run.'
+      );
+
+      return;
+    }
+
     if (!this.document.defaultView?.confirm(
       `Criar logs/${result.checks.documentId}?`
     )) return;
 
+    this.operation.set('create');
+    this.error.set('');
+    this.message.set('');
+
+    // Invalidate the UI token before sending the request.
+    this.dryRun.set(null);
+
     try {
-      const created = await this.call<{ documentId: string }>({
+      const created = await this.call<{
+        documentId: string;
+      }>({
         action: 'create',
         payload: result.payload,
         dryRunToken: result.dryRunToken,
         source: result.source
       });
-      this.message.set(`CREATED: logs/${created.documentId}`);
-      this.dryRun.set(null);
+
+      this.message.set(
+        `CREATED: logs/${created.documentId}`
+      );
+
     } catch (error) {
       this.fail(error);
-      this.dryRun.set(null);
+    } finally {
+      this.operation.set(null);
     }
   }
 
@@ -239,8 +382,17 @@ export class SystemLogsAdminComponent implements OnInit {
         'message' in result && typeof result.message === 'string'
         ? result.message
         : '';
+      const reason = result &&
+        typeof result === 'object' &&
+        'reason' in result &&
+        typeof result.reason === 'string' &&
+        /^[A-Z][A-Z0-9_]{1,79}$/.test(result.reason)
+          ? ` [${result.reason}]`
+          : '';
+
       throw new Error(
-        message || `Falha no módulo Logs do Sistema (HTTP ${response.status}).`
+        (message || `Falha no módulo Logs do Sistema (HTTP ${response.status}).`)
+          + reason
       );
     }
 

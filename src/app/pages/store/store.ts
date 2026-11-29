@@ -51,13 +51,6 @@ interface PublicStoreCampaign {
   };
 }
 
-interface PublicStoreCampaignResponse {
-  heroSignal:
-    PublicStoreCampaign | null;
-  currentSignal:
-    PublicStoreCampaign | null;
-}
-
 @Component({
   selector: 'app-store',
   standalone: true,
@@ -338,7 +331,6 @@ ngOnInit(): void {
       }
     });
     this.loadData();
-    this.loadCampaigns();
 
     // 👇 OUVINTE DE URL (A Mágica do Deep Link com Query Params)
     this.querySub = this.route.queryParams.subscribe(params => { // Atribuir a querySub
@@ -417,35 +409,6 @@ ngOnInit(): void {
         }
       }
     });
-  }
-
-  private async loadCampaigns(): Promise<void> {
-    if (!this.isBrowser) return;
-
-    try {
-      const response =
-        await fetch('/api/store-campaign', {
-          method: 'GET',
-          cache: 'no-store',
-          credentials: 'same-origin'
-        });
-
-      if (!response.ok) return;
-
-      const result =
-        (await response.json()) as PublicStoreCampaignResponse;
-
-      this.heroCampaign.set(
-        result.heroSignal || null
-      );
-
-      this.currentCampaign.set(
-        result.currentSignal || null
-      );
-    } catch {
-      this.heroCampaign.set(null);
-      this.currentCampaign.set(null);
-    }
   }
 
   campaignContent(
