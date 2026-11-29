@@ -1,7 +1,7 @@
 <section class="studio" aria-labelledby="studio-heading">
   <p class="eyebrow">CONTENT STUDIO / LOCAL DRAFT</p>
   <h2 id="studio-heading">Engineering Content Studio</h2>
-  <p class="warning">Rascunho local. Exporte o JSON para preservar o artigo. A publicação de resumo no LinkedIn exige autorização independente e ambiente habilitado.</p>
+  <p class="warning">Rascunho local. Exporte o JSON para preservar o artigo. A publicação do texto integral no LinkedIn exige autorização independente e ambiente habilitado.</p>
   @if (simulation()) { <p class="warning">SIMULAÇÃO LOCAL · evidências sintéticas · não publicar externamente</p> }
   @if (!simulation()) {
     <section class="review" aria-labelledby="linkedin-connection-heading">
@@ -135,12 +135,14 @@
     }
     @if (!simulation()) {
       <section class="review" aria-labelledby="linkedin-live-heading">
-        <h3 id="linkedin-live-heading">LinkedIn pessoal — publicar resumo</h3>
-        <p>Post público com título e resumo no idioma selecionado. Aprovação exclusiva deste post; não publica o artigo completo nem referências técnicas locais.</p>
-        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired()" (click)="previewLinkedIn()">Revisar post / consultar entrega</button>
+        <h3 id="linkedin-live-heading">LinkedIn pessoal — publicar texto integral</h3>
+        <p>Post público no feed com título e corpo completo no idioma selecionado. O Markdown será enviado como texto, sem formatação de artigo nativo. Aprovação exclusiva deste post; nenhuma referência técnica local é anexada automaticamente.</p>
+        <p aria-live="polite">{{ linkedinPostText().length }} / {{ linkedinPostLimit }} caracteres (título + corpo)</p>
+        @if (linkedinPostText().length > linkedinPostLimit) { <p class="warning">Limite excedido. Reduza o texto em {{ linkedinPostText().length - linkedinPostLimit }} caracteres. Nada será cortado automaticamente.</p> }
+        <button type="button" [disabled]="guidedBusy() || locked() || sessionExpired() || !linkedinPostValid()" (click)="previewLinkedIn()">Revisar post / consultar entrega</button>
         @if (linkedinPreview(); as p) {
           @if (p.language === language()) {
-            <label>Texto exato da publicação<textarea readonly rows="6" [value]="p.text"></textarea></label>
+            <label>Texto exato da publicação<textarea readonly rows="12" [value]="p.text"></textarea></label>
             <button class="primary" type="button" [disabled]="!canPublishLinkedIn()" (click)="publishLinkedIn()">Publicar no LinkedIn</button>
             @if (linkedinReceipt(); as r) {
               <p role="status">Entrega LinkedIn: {{ r.state }}</p>

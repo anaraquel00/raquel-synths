@@ -277,10 +277,24 @@ export class EngineeringContentStudioComponent implements OnDestroy {
     finally { if(!this.dead) this.busy.set(false); }
   }
 
+  readonly linkedinPostLimit = 3000;
+  linkedinPostText(): string {
+    const d = this.draft();
+    if (!d) return '';
+    const content = d.editorial[this.language()];
+    return `${content.title.trim()}\n\n${content.markdown}`;
+  }
+  linkedinPostValid(): boolean {
+    const d = this.draft();
+    if (!d) return false;
+    const content = d.editorial[this.language()];
+    return !!content.title.trim() && !!content.markdown.trim() && this.linkedinPostText().length <= this.linkedinPostLimit;
+  }
   canPublishLinkedIn(): boolean {
     const p = this.linkedinPreview(), d = this.draft();
     return !!p && !!d && !this.locked() && !this.guidedBusy() && !this.sessionExpired() && !this.simulation() &&
       p.articleId === d.articleId && p.revision === d.revision && p.language === this.language() &&
+      this.linkedinPostValid() && p.text === this.linkedinPostText() &&
       this.linkedinReceipt()?.state === 'NOT_STARTED';
   }
   private linkedinResult(raw: unknown): Record<string, any> {
@@ -300,11 +314,15 @@ export class EngineeringContentStudioComponent implements OnDestroy {
     try {
       const status = this.linkedinResult(await this.request({action:'linkedin-status'}));
       if (status['enabled'] !== true) { this.linkedinNotice.set('Publicação real desabilitada neste ambiente.'); return; }
+      if (!this.linkedinPostValid()) {
+        this.linkedinNotice.set(this.linkedinPostText().length > this.linkedinPostLimit ? 'Texto acima de 3.000 caracteres. Reduza o conteúdo antes de publicar; nenhum envio realizado.' : 'Preencha título e corpo do artigo no idioma selecionado.');
+        return;
+      }
       const article = this.normalizedDraft(), language = this.language();
       const p = this.linkedinResult(await this.request({action:'linkedin-preview',article,language}));
       if (this.dead) return;
       if (p['articleId'] !== article.articleId || p['revision'] !== article.revision || p['language'] !== language ||
-          p['text'] !== `${article.editorial[language].title}\n\n${article.editorial[language].summary}` ||
+          p['text'] !== `${article.editorial[language].title}\n\n${article.editorial[language].markdown}` ||
           typeof p['approvalDigest'] !== 'string' || !DIGEST.test(p['approvalDigest'])) throw new Error('INVALID_LINKEDIN_PREVIEW');
       this.linkedinPreview.set({articleId:article.articleId,revision:article.revision,language,text:p['text'],approvalDigest:p['approvalDigest']});
       this.readLinkedInReceipt(await this.request({action:'linkedin-delivery',articleId:article.articleId,language}));
