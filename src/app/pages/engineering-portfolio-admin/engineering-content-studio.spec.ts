@@ -203,11 +203,11 @@ describe('Engineering Content Studio', () => {
   });
 
   it('previews a separate LinkedIn post and requires explicit confirmation; edits invalidate approval', async () => {
-    await create(); c.edit('pt','title','Title'); c.edit('pt','summary','Summary');
+    await create(); c.edit('pt','title','Title'); c.edit('pt','summary','Summary'); c.edit('pt','markdown','Full article');
     const wrap=(result:unknown)=>({source:'LINKEDIN_EDITORIAL',result});
     network.and.callFake(async (input:any)=>{
       if(input.action==='linkedin-status') return wrap({enabled:true});
-      if(input.action==='linkedin-preview') return wrap({articleId:id,revision:1,language:'pt',text:'Title\n\nSummary',approvalDigest:digest});
+      if(input.action==='linkedin-preview') return wrap({articleId:id,revision:1,language:'pt',text:'Title\n\nFull article',approvalDigest:digest});
       if(input.action==='linkedin-delivery') return wrap({state:'NOT_STARTED'});
       if(input.action==='linkedin-publish') { expect(input.ownerConfirmation).toBeTrue(); expect(input.approvalDigest).toBe(digest); return wrap({state:'PUBLISHED',url:'https://www.linkedin.com/feed/update/urn:li:share:123/'}); }
       throw Error('unexpected action');
@@ -216,7 +216,14 @@ describe('Engineering Content Studio', () => {
     const confirm=spyOn(window,'confirm').and.returnValue(false); const before=network.calls.count();
     await c.publishLinkedIn(); expect(network.calls.count()).toBe(before);
     confirm.and.returnValue(true); await c.publishLinkedIn(); expect(c.linkedinReceipt()?.state).toBe('PUBLISHED'); expect(c.canPublishLinkedIn()).toBeFalse();
-    c.edit('pt','summary','Changed'); expect(c.linkedinPreview()).toBeNull(); expect(c.canPublishLinkedIn()).toBeFalse();
+    c.edit('pt','markdown','Changed'); expect(c.linkedinPreview()).toBeNull(); expect(c.canPublishLinkedIn()).toBeFalse();
+  });
+  it('counts title and full body and blocks over-limit posts', async () => {
+    await create(); c.edit('pt','title','Title'); c.edit('pt','markdown','x'.repeat(2993));
+    expect(c.linkedinPostText().length).toBe(3000); expect(c.linkedinPostValid()).toBeTrue();
+    c.edit('pt','markdown','x'.repeat(2994)); expect(c.linkedinPostText().length).toBe(3001); expect(c.linkedinPostValid()).toBeFalse();
+    network.and.resolveTo({source:'LINKEDIN_EDITORIAL',result:{enabled:true}});
+    await c.previewLinkedIn(); expect(network.calls.count()).toBe(2); expect(c.linkedinNotice()).toContain('3.000'); expect(c.canPublishLinkedIn()).toBeFalse();
   });
   it('blocks LinkedIn in simulation and when server capability is disabled', async () => {
     await create(); c.simulation.set(true); await c.previewLinkedIn(); expect(network.calls.count()).toBe(1);
