@@ -75,6 +75,17 @@
           </span>
         }
 
+        <div class="numeric-pages">
+          @for (page of pageIndexes(); track page) {
+            <a class="btn-pager numeric-page"
+               [routerLink]="['/logs-archive']"
+               [queryParams]="page === 0 ? null : { page: page }"
+               [attr.aria-current]="page === currentPage() ? 'page' : null"
+               [attr.aria-label]="(translate.isPt() ? 'Página ' : 'Page ') + (page + 1)">
+              {{ page + 1 }}
+            </a>
+          }
+        </div>
         <span class="page-counter">
           {{ currentPage() + 1 }} / {{ totalPages() }}
         </span>

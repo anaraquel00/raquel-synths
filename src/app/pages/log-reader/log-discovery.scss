@@ -1,0 +1,34 @@
+// Cards adapted from app-storytelling, scoped to the reader (no global override).
+:host { display: block; margin-block: 2rem; }
+.discovery-nav { border-block-start: 1px solid currentColor; padding-block: 1rem; }
+h2, h3 { overflow-wrap: anywhere; }
+.discovery-nav h2 { font-size: 1rem; }
+.chronological-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; }
+.discovery-link, .archive-return { display: flex; flex-direction: column; gap: .4rem; min-height: 44px; padding: .65rem; color: inherit; border: 1px solid currentColor; text-decoration: underline; overflow-wrap: anywhere; box-sizing: border-box; }
+.discovery-link:focus-visible, .archive-return:focus-visible, .related-cta:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.discovery-link small, .discovery-link time { font-size: .8rem; }
+.archive-return { margin-top: 1rem; justify-content: center; }
+
+.related-transmissions { margin-block: 2rem; font-family: var(--font-heading, system-ui, sans-serif); }
+.section-kicker { margin: 0 0 .5rem; font: 700 .78rem/1.5 'Fira Code', monospace; letter-spacing: .13em; color: inherit; }
+.related-transmissions h2 { margin: 0 0 .75rem; font-size: clamp(1.25rem, 2.5vw, 2rem); line-height: 1.2; color: #f1f5f9; text-align: center; letter-spacing: .08em; }
+.related-subtitle { margin: 0 0 1.5rem; padding: .8rem 1rem; text-align: center; color: inherit; border: 1px solid rgba(var(--accent-rgb), .35); border-radius: 4px; font: .9rem/1.5 'Fira Code', monospace; }
+.related-list, .editorial-tags { padding: 0; list-style: none; }
+.related-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.related-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: rgba(6, 10, 18, .88); border: 1px solid rgba(var(--accent-rgb), .22); border-radius: 10px; }
+.related-image { aspect-ratio: 16 / 9; overflow: hidden; background: #050505; }
+.related-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.related-content { display: flex; flex: 1; flex-direction: column; gap: .75rem; padding: 1rem; }
+.related-date { color: var(--accent-color, currentColor); font: .8rem/1.4 'Fira Code', monospace; text-transform: uppercase; }
+.related-title { margin: 0; font: 700 1.06rem/1.35 system-ui, sans-serif; color: #f1f5f9; }
+.related-summary { margin: 0; padding-left: .8rem; border-left: 3px solid var(--accent-color, currentColor); color: #c0cad5; font: .92rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+.editorial-tags { display: flex; flex-wrap: wrap; gap: .4rem; }
+.editorial-tags li { border: 1px solid currentColor; padding: .2rem .4rem; font: .78rem/1.4 'Fira Code', monospace; overflow-wrap: anywhere; }
+.related-card .editorial-tags { margin: 0; }
+.related-card .editorial-tags li { color: var(--accent-color, currentColor); border-color: rgba(var(--accent-rgb), .4); border-radius: 4px; }
+.related-cta { align-self: flex-start; margin-top: auto; display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .8rem; box-sizing: border-box; color: var(--accent-color, currentColor); border: 1px solid currentColor; font: 700 .85rem/1.4 'Fira Code', monospace; text-decoration: none; }
+.related-cta:hover { background: rgba(var(--accent-rgb), .12); text-decoration: underline; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+:host-context(.mode-jonah) .related-card { background: rgba(20, 5, 0, .88); }
+@media (max-width: 1000px) { .related-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 650px) { .related-list { grid-template-columns: minmax(0, 1fr); } }

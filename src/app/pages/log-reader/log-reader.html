@@ -41,6 +41,10 @@
         </div>
       }
 
+      @if (!isSystemArchive()) {
+        <app-log-discovery [logId]="data.id" />
+      }
+
       <footer class="terminal-footer">
         <a class="btn-back" routerLink="/">{{ translate.isPt() ? '[ < VOLTAR_À_BASE ]' : '[ < BACK_TO_BASE ]' }}</a>
       </footer>
