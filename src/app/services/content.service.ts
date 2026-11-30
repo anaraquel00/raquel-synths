@@ -16,6 +16,7 @@ import { HttpClient } from '@angular/common/http';
 import { isPlatformServer } from '@angular/common';
 import { LoreEpisode } from '../data/lore-data';
 import { Product, Department } from '../data/store-data';
+import { DiscoveryLog, toDiscoveryLog } from '../data/system-log-discovery';
 import {
   getEditorialDateKey,
   isPublicationEligible,
@@ -679,6 +680,45 @@ private isEpisodePublic(
       catchError(err => {
         console.error('⚠️ [ContentService] Erro ao buscar logs limitados:', err);
         return of([]);
+      })
+    );
+  }
+
+  // Lightweight public metadata only. One query per reader ID; no per-related-document fetch.
+  getLogDiscoveryMetadata(): Observable<DiscoveryLog[]> {
+    const transferKey = makeStateKey<DiscoveryLog[]>('rqs-log-discovery-v1');
+    if (!isPlatformServer(this.platformId) && this.transferState.hasKey(transferKey)) {
+      const transferred = this.transferState.get(transferKey, []);
+      this.transferState.remove(transferKey);
+      return of(transferred);
+    }
+    const now = this.getSystemLogNow();
+    const url = 'https://firestore.googleapis.com/v1/projects/' +
+      'raquel-synths-platform/databases/(default)/documents:runQuery';
+    return this.http.post<FirestoreRunQueryResult[]>(url, {
+      structuredQuery: {
+        from: [{ collectionId: 'logs' }],
+        select: { fields: ['date', 'published', 'isArchiveLink', 'tags', 'image',
+          'pt.title', 'pt.description', 'en.title', 'en.description'].map(fieldPath => ({ fieldPath })) },
+        where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'LESS_THAN',
+          value: { stringValue: `${getEditorialDateKey(now)}\uf8ff` } } },
+        orderBy: [{ field: { fieldPath: 'date' }, direction: 'DESCENDING' }]
+      }
+    }).pipe(
+      timeout(4000),
+      map(results => results.flatMap(result => {
+        const restDoc = result.document;
+        if (!restDoc) return [];
+        const id = restDoc.name.split('/').pop() ?? '';
+        const mapped = toDiscoveryLog(id, this.mapFirestoreRestDocument(restDoc, id), now);
+        return mapped ? [mapped] : [];
+      })),
+      catchError(error => {
+        console.warn('[RQS Discovery] Complementary metadata unavailable:', error?.status ?? 'UNKNOWN');
+        return of([] as DiscoveryLog[]);
+      }),
+      tap(logs => {
+        if (isPlatformServer(this.platformId)) this.transferState.set(transferKey, logs);
       })
     );
   }

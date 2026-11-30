@@ -1,0 +1,62 @@
+@let nav = discovery$ | async;
+<nav class="discovery-nav" [attr.aria-label]="translate.isPt() ? 'Navegação dos System Logs' : 'System Log navigation'">
+  <h2>{{ translate.isPt() ? 'NAVEGAÇÃO DOS LOGS' : 'SYSTEM LOG NAVIGATION' }}</h2>
+  @if (nav && nav.id === logId()) {
+    @if (nav.tags.length) {
+      <ul class="editorial-tags" data-discovery-tags="current" [attr.aria-label]="translate.isPt() ? 'Tags editoriais' : 'Editorial tags'">
+        @for (tag of nav.tags; track tag) {
+          <li [attr.title]="tagLabel(tag)">{{ tagHashtag(tag) }}</li>
+        }
+      </ul>
+    }
+    <div class="chronological-links">
+      @if (nav.previous; as previous) {
+        <a class="discovery-link" data-discovery="previous" [routerLink]="['/log-reader', previous.id]">
+          <small>{{ translate.isPt() ? '← LOG ANTERIOR' : '← PREVIOUS LOG' }}</small>
+          <span>{{ localized(previous).title }}</span>
+          <time [attr.datetime]="previous.date">{{ previous.date | date:'yyyy-MM-dd':'UTC' }}</time>
+        </a>
+      }
+      @if (nav.next; as next) {
+        <a class="discovery-link" data-discovery="next" [routerLink]="['/log-reader', next.id]">
+          <small>{{ translate.isPt() ? 'PRÓXIMO LOG →' : 'NEXT LOG →' }}</small>
+          <span>{{ localized(next).title }}</span>
+          <time [attr.datetime]="next.date">{{ next.date | date:'yyyy-MM-dd':'UTC' }}</time>
+        </a>
+      }
+    </div>
+  }
+  <a class="archive-return" data-discovery="archive" routerLink="/logs-archive">
+    {{ translate.isPt() ? '[ VOLTAR AO ARQUIVO DOS LOGS ]' : '[ BACK TO LOGS ARCHIVE ]' }}
+  </a>
+</nav>
+@if (nav && nav.id === logId() && nav.related.length) {
+  <section class="related-transmissions" aria-labelledby="related-transmissions-title">
+    <p class="section-kicker">ORIGEM // SYSTEM LOGS</p>
+    <h2 id="related-transmissions-title">{{ translate.isPt() ? 'TRANSMISSÕES RELACIONADAS' : 'RELATED TRANSMISSIONS' }}</h2>
+    <p class="related-subtitle">{{ translate.isPt() ? 'Continue explorando os sinais conectados a este registro.' : 'Keep exploring the signals connected to this record.' }}</p>
+    <ul class="related-list">
+      @for (item of nav.related; track item.log.id) {
+        @let content = localized(item.log);
+        <li class="related-card">
+          @if (item.log.image; as image) {
+            <div class="related-image">
+              <img [src]="image" alt="" loading="lazy" decoding="async" data-discovery-image="cover" />
+            </div>
+          }
+          <div class="related-content">
+            <time class="related-date" [attr.datetime]="item.log.date">{{ item.log.date | date:'MMM dd, yyyy':'UTC' }}</time>
+            <h3 class="related-title">{{ content.title }}</h3>
+            @if (content.summary; as summary) { <p class="related-summary">{{ summary }}</p> }
+            <ul class="editorial-tags" [attr.aria-label]="translate.isPt() ? 'Tags compartilhadas' : 'Shared tags'">
+              @for (tag of item.shared; track tag) { <li [attr.title]="tagLabel(tag)">{{ tagHashtag(tag) }}</li> }
+            </ul>
+            <a class="related-cta" data-discovery="related" [routerLink]="['/log-reader', item.log.id]">
+              {{ translate.isPt() ? '[ LER O LOG ]' : '[ READ THE LOG ]' }}<span class="visually-hidden">: {{ content.title }}</span>
+            </a>
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+}

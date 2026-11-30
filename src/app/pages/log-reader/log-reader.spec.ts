@@ -8,6 +8,7 @@ import {
 } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
+import { ContentService } from '../../services/content.service';
 import { SeoService } from '../../services/seo.service';
 import { TranslationService } from '../../services/translation.service';
 import { LogReaderComponent } from './log-reader';
@@ -24,10 +25,13 @@ describe('LogReaderComponent System Log publication gate', () => {
   let fixture: ComponentFixture<LogReaderComponent>;
   let http: HttpTestingController;
   let responseInit: ResponseInit;
+  let content: jasmine.SpyObj<ContentService>;
 
   beforeEach(async () => {
     const isPt = signal(true);
     responseInit = { status: 200 };
+    content = jasmine.createSpyObj<ContentService>('ContentService', ['getLogDiscoveryMetadata']);
+    content.getLogDiscoveryMetadata.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [LogReaderComponent],
@@ -45,6 +49,7 @@ describe('LogReaderComponent System Log publication gate', () => {
           }
         },
         { provide: TranslationService, useValue: { isPt } },
+        { provide: ContentService, useValue: content },
         {
           provide: SeoService,
           useValue: jasmine.createSpyObj<SeoService>(
@@ -98,11 +103,14 @@ describe('LogReaderComponent System Log publication gate', () => {
     expect(responseInit.status).toBe(404);
     expect(fixture.nativeElement.textContent).toContain('LOG_NÃO_ENCONTRADO');
     expect(fixture.nativeElement.textContent).not.toContain('CONTEÚDO FUTURO SIGILOSO');
+    expect(content.getLogDiscoveryMetadata).not.toHaveBeenCalled();
   });
 
   it('mantém um Log legado lançado acessível no leitor SSR', async () => {
     fixture.detectChanges();
     http.expectOne(endpoint).flush(firestoreLog('2025-01-01'));
+    await fixture.whenStable();
+    fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -112,6 +120,10 @@ describe('LogReaderComponent System Log publication gate', () => {
     expect(responseInit.status).toBe(200);
     expect(fixture.nativeElement.textContent).toContain('CONTEÚDO FUTURO SIGILOSO');
     expect(fixture.nativeElement.textContent).toContain('JAN 01, 2025');
+    expect(content.getLogDiscoveryMetadata).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('a[data-discovery="archive"]')?.getAttribute('href'))
+      .toBe('/logs-archive');
+    expect(fixture.nativeElement.querySelector('a[data-discovery="related"]')).toBeNull();
 
     expect(seo.updateMetaTags).toHaveBeenCalledWith(
       jasmine.objectContaining({

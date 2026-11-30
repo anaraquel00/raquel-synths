@@ -27,6 +27,7 @@ import { Observable, combineLatest, map, switchMap, of, tap, catchError, timeout
 import { take } from 'rxjs/operators';
 import { AdArticleComponent } from '../../components/ad-article/ad-article';
 import { SplitContentPipe } from '../../components/pipes/content-splitter.pipe';
+import { LogDiscoveryComponent } from './log-discovery';
 import {
   isPublicationEligible,
   normalizeLegacyPublicationFlag
@@ -35,7 +36,7 @@ import {
 @Component({
   selector: 'app-log-reader',
   standalone: true,
-  imports: [CommonModule, SafeHtmlPipe, RouterLink, AdArticleComponent, SplitContentPipe],
+  imports: [CommonModule, SafeHtmlPipe, RouterLink, AdArticleComponent, SplitContentPipe, LogDiscoveryComponent],
   templateUrl: './log-reader.html',
   styleUrl: './log-reader.scss',
 })

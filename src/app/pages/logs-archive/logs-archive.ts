@@ -25,6 +25,7 @@ import { SeoService } from '../../services/seo.service';
 import {
   buildLogsArchiveCanonical,
   getLogsArchiveTotalPages,
+  getArchivePageIndexes,
   isLogsArchivePageInRange,
   paginateArchiveLogs,
   parseLogsArchivePageParam,
@@ -110,6 +111,8 @@ export class LogsArchiveComponent {
 
     return parsed.index ?? 0;
   });
+
+  public readonly pageIndexes = computed(() => getArchivePageIndexes(this.totalPages()));
 
   public readonly archiveState = computed<ArchiveState>(() => {
     if (this.loadState() === 'error') {

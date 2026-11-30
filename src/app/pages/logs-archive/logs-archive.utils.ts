@@ -1,3 +1,5 @@
+import { compareEditorialOrder } from '../../data/system-log-order';
+
 export type LogsArchivePageParam =
   | { kind: 'root'; index: 0 }
   | { kind: 'page'; index: number }
@@ -29,6 +31,7 @@ export function parseLogsArchivePageParam(
 }
 
 export function prepareArchiveLogs<T extends {
+  id?: string;
   date?: string;
   isArchiveLink?: boolean;
 }>(
@@ -36,16 +39,13 @@ export function prepareArchiveLogs<T extends {
 ): T[] {
   return [...logs]
     .filter(log => !log.isArchiveLink)
-    .sort((a, b) => {
-      const aTime = typeof a.date === 'string'
-        ? new Date(a.date).getTime()
-        : Number.NEGATIVE_INFINITY;
-      const bTime = typeof b.date === 'string'
-        ? new Date(b.date).getTime()
-        : Number.NEGATIVE_INFINITY;
+    .sort(compareEditorialOrder);
+}
 
-      return bTime - aTime;
-    });
+export function getArchivePageIndexes(totalPages: number): number[] {
+  return Number.isSafeInteger(totalPages) && totalPages > 0
+    ? Array.from({ length: totalPages }, (_, index) => index)
+    : [];
 }
 
 export function getLogsArchiveTotalPages(

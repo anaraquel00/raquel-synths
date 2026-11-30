@@ -77,6 +77,8 @@ const logDocuments = Array.from({ length: 44 }, (_, index) => {
       date: stringValue(date),
       orderDate: stringValue(date),
       published: booleanValue(true),
+      tags: { arrayValue: { values: index % 2 === 0 ? [stringValue('tecnologia')] : [] } },
+      image: stringValue('/rqs-logo.webp'),
       pt: mapValue({
         title: stringValue(`CI Log ${index + 1}`),
         description: stringValue('Descrição determinística do CI.'),
@@ -117,6 +119,10 @@ async function mockFirestoreFetch(request) {
 
     if (collection === 'logs') {
       firestoreArchiveHits[firestoreMode] += 1;
+      if (payload.structuredQuery?.select) {
+        assert.deepEqual(payload.structuredQuery.select.fields.map(field => field.fieldPath),
+          ['date', 'published', 'isArchiveLink', 'tags', 'image', 'pt.title', 'pt.description', 'en.title', 'en.description']);
+      }
 
       if (firestoreMode === 'fail') {
         return jsonResponse(
@@ -685,6 +691,10 @@ async function validateLogsArchive() {
       canonical,
       `${path}: unexpected canonical`
     );
+    const pager = [...response.html.matchAll(/<a\b[^>]*class=["'][^"']*numeric-page[^"']*["'][^>]*>/gi)].map(match => match[0]);
+    assert.equal(pager.length, 9, `${path}: all fixture pages must have SSR links`);
+    assert.ok(pager.some(tag => /href=["']\/logs-archive\?page=8["']/.test(tag)), 'last page direct href');
+    assert.equal(pager.filter(tag => /aria-current=["']page["']/.test(tag)).length, 1);
   }
 
   const redirect = await request('/logs-archive?page=0');
@@ -736,6 +746,30 @@ async function validateLogsArchive() {
   );
 }
 
+
+async function validateLogDiscovery() {
+  const response = await request('/log-reader/ci-log-01');
+  assert.equal(response.status, 200);
+  assertIndexable(response, 'discovery reader');
+  assert.equal(extractCanonical(response.html), 'https://raquelsynths.com/log-reader/ci-log-01');
+  const anchors = [...response.html.matchAll(/<a\b[^>]*data-discovery=["']([^"']+)["'][^>]*>/gi)];
+  const hrefs = kind => anchors.filter(match => match[1] === kind).map(match => match[0].match(/href=["']([^"']+)["']/)?.[1]);
+  assert.deepEqual(hrefs('previous'), ['/log-reader/ci-log-02']);
+  assert.deepEqual(hrefs('next'), []);
+  assert.deepEqual(hrefs('archive'), ['/logs-archive']);
+  assert.equal(hrefs('related').length, 3);
+  assert.ok(hrefs('related').includes('/log-reader/ci-log-03'));
+  assert.ok(!hrefs('related').includes('/log-reader/ci-log-01'));
+  const covers = [...response.html.matchAll(/<img\b[^>]*data-discovery-image=["']cover["'][^>]*>/gi)].map(match => match[0]);
+  assert.equal(covers.length, 3, 'related cards must include covers in initial SSR HTML');
+  assert.ok(covers.every(tag => /src=["']https:\/\/raquelsynths\.com\/rqs-logo\.webp["']/.test(tag)));
+  assert.ok(covers.every(tag => /loading=["']lazy["']/.test(tag)));
+  assert.ok(response.html.indexOf('data-discovery="archive"') < response.html.indexOf('data-discovery="related"'));
+  const failure = await request('/log-reader/ci-log-01', 'fail');
+  assert.equal(failure.status, 200, 'complementary failure must not break a successfully loaded reader');
+  assert.match(failure.html, /data-discovery=["']archive["']/);
+  assert.doesNotMatch(failure.html, /data-discovery=["']related["']/);
+}
 
 async function validateCreatorPortfolio() {
   const canonical = 'https://raquelsynths.com/creator';
@@ -828,6 +862,7 @@ try {
   await validateStudioInstitutionalVisibility();
   await validateSagaConsolidation();
   await validateLogsArchive();
+  await validateLogDiscovery();
   await validateLegacyRouteRetirement();
 } catch (error) {
   validationError = error;
