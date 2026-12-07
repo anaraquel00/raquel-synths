@@ -47,4 +47,6 @@ export const LEGACY_LOG_TAGS: Readonly<Record<string, readonly string[]>> = {
   '2026-11-16-log': ['redbluesessions', 'lore', 'fofocas', 'youtubechannel'],
   '2026-11-23-log': ['redbluesessions', 'producaomusical', 'fofocas'],
   '2026-11-30-log': ['redbluesessions', 'producaomusical', 'fofocas'],
+  // Reviewed narrative of 2026-12-07; one-time compatibility, no Firestore mutation.
+  '2026-12-07-log': ['lore', 'fofocas', 'bastidores'],
 };

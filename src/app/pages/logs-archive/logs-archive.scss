@@ -452,3 +452,18 @@
     font-size: 0.9rem;
   }
 }
+
+/* RQS B11: accessible controls, using the active theme. */
+.rqs-topic-filters {
+  display: flex; flex-wrap: wrap; gap: .65rem; align-items: center;
+  justify-content: center; margin: 1rem auto 1.5rem;
+  button {
+    min-height: 44px; padding: .55rem .9rem; font: inherit; cursor: pointer;
+    color: var(--text-color, #fff); background: transparent;
+    border: 1px solid var(--accent-color, #00dfff); border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+  button[aria-pressed='true'] { background: var(--accent-color, #00dfff); color: #05070b; font-weight: 700; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  button:disabled { opacity: .55; cursor: default; }
+}

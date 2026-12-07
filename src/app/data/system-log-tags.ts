@@ -1,3 +1,5 @@
+import { normalizeEditorialTagArray } from '../../../shared/editorial-tags.js';
+
 export const EDITORIAL_TAGS = {
   rqsstudio: { pt: 'RQS Studio', en: 'RQS Studio', hashtag: '#rqsstudio', weight: 5, description: 'Produto e funcionalidades' },
   bastidores: { pt: 'Bastidores', en: 'Behind the scenes', hashtag: '#bastidores', weight: 1, description: 'Processo criativo' },
@@ -13,18 +15,27 @@ export const EDITORIAL_TAGS = {
 } as const;
 
 export type EditorialTag = keyof typeof EDITORIAL_TAGS;
-const aliases: Readonly<Record<string, EditorialTag>> = { studio: 'rqsstudio', 'rqs-studio': 'rqsstudio' };
 
+const EN_EDITORIAL_HASHTAGS = {
+  rqsstudio: '#rqsstudio',
+  bastidores: '#behindthescenes',
+  youtubechannel: '#youtubechannel',
+  redbluesessions: '#redbluesessions',
+  sagas: '#sagas',
+  lore: '#lore',
+  fofocas: '#gossip',
+  producaomusical: '#musicproduction',
+  tecnologia: '#technology',
+  colaboracoes: '#collaborations',
+  descobertas: '#discoveries',
+} as const satisfies Record<EditorialTag, string>;
+
+// Display only: canonical tag identifiers and weights never depend on locale.
+export function editorialTagHashtag(tag: EditorialTag, isPt: boolean): string {
+  return isPt ? EDITORIAL_TAGS[tag].hashtag : EN_EDITORIAL_HASHTAGS[tag];
+}
 export function normalizeEditorialTags(value: unknown): EditorialTag[] {
-  if (!Array.isArray(value)) return [];
-  const tags = new Set<EditorialTag>();
-  for (const raw of value) {
-    if (typeof raw !== 'string') continue;
-    const normalized = raw.trim().replace(/^#/, '').trim().toLowerCase();
-    const candidate = Object.hasOwn(aliases, normalized) ? aliases[normalized] : normalized;
-    if (Object.hasOwn(EDITORIAL_TAGS, candidate)) tags.add(candidate as EditorialTag);
-  }
-  return [...tags];
+  return normalizeEditorialTagArray(value);
 }
 
 // null/undefined = legacy fallback; an explicitly present array (even empty or invalid-only)

@@ -765,6 +765,17 @@ async function validateLogDiscovery() {
   assert.ok(covers.every(tag => /src=["']https:\/\/raquelsynths\.com\/rqs-logo\.webp["']/.test(tag)));
   assert.ok(covers.every(tag => /loading=["']lazy["']/.test(tag)));
   assert.ok(response.html.indexOf('data-discovery="archive"') < response.html.indexOf('data-discovery="related"'));
+  const ptTags = await request('/log-reader/ci-log-01', 'ok', 'pt-BR');
+  const enTags = await request('/log-reader/ci-log-01', 'ok', 'en-US');
+  assert.equal(ptTags.status, 200);
+  assert.equal(enTags.status, 200);
+  assert.match(ptTags.html, />#tecnologia<\/li>/);
+  assert.match(enTags.html, />#technology<\/li>/);
+  assert.doesNotMatch(enTags.html, />#tecnologia<\/li>/);
+  const relatedLinks = html => [...html.matchAll(/<a\b[^>]*data-discovery=["']related["'][^>]*>/gi)]
+    .map(match => match[0].match(/href=["']([^"']+)["']/)?.[1]);
+  assert.deepEqual(relatedLinks(ptTags.html), relatedLinks(enTags.html));
+  console.log('EDITORIAL TAG LOCALIZATION SSR: PASS');
   const failure = await request('/log-reader/ci-log-01', 'fail');
   assert.equal(failure.status, 200, 'complementary failure must not break a successfully loaded reader');
   assert.match(failure.html, /data-discovery=["']archive["']/);

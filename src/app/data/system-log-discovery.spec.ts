@@ -1,7 +1,8 @@
 import { getArchivePageIndexes, prepareArchiveLogs } from '../pages/logs-archive/logs-archive.utils';
 import { buildLogDiscovery, compareEditorialOrder, DiscoveryLog, localizedDiscovery, toDiscoveryLog } from './system-log-discovery';
-import { EDITORIAL_TAGS, normalizeEditorialTags, resolveEditorialTags } from './system-log-tags';
+import { EDITORIAL_TAGS, normalizeEditorialTags, resolveEditorialTags, editorialTagHashtag } from './system-log-tags';
 import { LEGACY_LOG_TAGS } from './system-log-legacy-tags';
+import { matchesLogTopic } from './system-log-topics';
 
 const now = new Date('2026-11-30T18:00:00Z');
 const raw = (date: string, tags?: unknown, published: unknown = true) => ({ date, tags, published,
@@ -9,6 +10,31 @@ const raw = (date: string, tags?: unknown, published: unknown = true) => ({ date
 const log = (id: string, date: string, tags: unknown): DiscoveryLog => toDiscoveryLog(id, raw(date, tags), now)!;
 
 describe('system log discovery gate 12', () => {
+
+  it('localizes all editorial hashtags without altering canonical identifiers or weights', () => {
+    const expected = {
+      rqsstudio: '#rqsstudio',
+      bastidores: '#behindthescenes',
+      youtubechannel: '#youtubechannel',
+      redbluesessions: '#redbluesessions',
+      sagas: '#sagas',
+      lore: '#lore',
+      fofocas: '#gossip',
+      producaomusical: '#musicproduction',
+      tecnologia: '#technology',
+      colaboracoes: '#collaborations',
+      descobertas: '#discoveries',
+    } as const;
+    const ids = Object.keys(expected) as (keyof typeof expected)[];
+    expect(ids.length).toBe(11);
+    for (const id of ids) {
+      expect(editorialTagHashtag(id, true)).toBe('#' + id);
+      expect(editorialTagHashtag(id, false)).toBe(expected[id]);
+    }
+    expect(normalizeEditorialTags(ids)).toEqual(ids);
+    expect(normalizeEditorialTags(['gossip', 'technology'])).toEqual([]);
+    expect(EDITORIAL_TAGS.fofocas.weight).toBe(2);
+  });
   it('provides dynamic, zero-based indexes for real links', () => {
     expect(getArchivePageIndexes(0)).toEqual([]);
     expect(getArchivePageIndexes(1)).toEqual([0]);
@@ -77,5 +103,26 @@ describe('system log discovery gate 12', () => {
     expect(result.related.map(x=>x.log.id)).toEqual(['old','tie','near']);
     expect(result.related[0].shared).toEqual(['rqsstudio','bastidores']);
     expect(result.related[0].score).toBe(6);
+  });
+});
+
+describe('B11 continuity and topic projections', () => {
+  const releaseNow = new Date('2026-12-07T15:00:00Z');
+  it('discovers the December 7 narrative, excludes scheduled entries and respects stored tags', () => {
+    const current = toDiscoveryLog('2026-12-07-log', raw('2026-12-07'), releaseNow)!;
+    const prior = toDiscoveryLog('2026-11-30-log', raw('2026-11-30'), releaseNow)!;
+    expect(current.tags).toEqual(['lore','fofocas','bastidores']);
+    expect(buildLogDiscovery(current.id, [current, prior])?.related.map(x => x.log.id)).toEqual([prior.id]);
+    expect(toDiscoveryLog('2026-12-28-log', raw('2026-12-28',['lore']), releaseNow)).toBeNull();
+    expect(toDiscoveryLog(current.id, raw('2026-12-07',[]), releaseNow)?.tags).toEqual([]);
+    const newLog = toDiscoveryLog('new-log', raw('2026-12-07',['lore']), releaseNow)!;
+    expect(buildLogDiscovery(newLog.id,[newLog,current])?.related.map(x => x.log.id)).toEqual([current.id]);
+  });
+  it('projects existing tags and preserves explicit empty decisions', () => {
+    expect(matchesLogTopic({ id: '2026-12-07-log' }, 'literature')).toBeTrue();
+    expect(matchesLogTopic({ id: '2026-12-07-log', tags: [] }, 'literature')).toBeFalse();
+    expect(matchesLogTopic({ id: 'new', tags: ['studio'] }, 'technology')).toBeTrue();
+    expect(matchesLogTopic({ id: 'new', tags: ['sagas'] }, 'music')).toBeFalse();
+    expect(matchesLogTopic({ id: 'new' }, 'all')).toBeTrue();
   });
 });

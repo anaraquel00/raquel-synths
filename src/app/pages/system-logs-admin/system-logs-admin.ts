@@ -30,6 +30,7 @@ interface LogLanguage {
 }
 
 interface LogPayload {
+  tags?: string[];
   date: string;
   image: string;
   pt: LogLanguage;
@@ -54,6 +55,8 @@ interface DryRunResult {
     sourceDocument: string;
     date: string;
     scheduleStatus: string;
+    tags?: string[];
+    tagsStatus?: string;
     image: string;
     pt: { techContent: TechContentDiagnostic };
     en: { techContent: TechContentDiagnostic };

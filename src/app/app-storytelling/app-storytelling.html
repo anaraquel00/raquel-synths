@@ -2,11 +2,23 @@
   <p class="section-kicker">ORIGEM // SYSTEM LOGS</p>
   <h2 id="system-logs-title" class="section-title">{{ translate.isPt() ? 'Descobrir os próximos sinais' : 'Discover the next signals' }}</h2>
   <p class="terminal-subtitle">
-    {{ translate.isPt() ? 'Registros recentes da matriz RQS: bastidores, interceptações e acontecimentos que ampliam o universo.' : 'Recent RQS matrix records: behind-the-scenes notes, intercepts, and events expanding the universe.' }}
+    {{ translate.isPt() ? 'Explore os registros musicais, tecnológicos e narrativos da matriz RQS.' : 'Explore the musical, technological and narrative records of the RQS matrix.' }}
   </p>
 
-  @let events = logs();
-  @if (events) {
+  <div class="rqs-topic-filters" role="group" [attr.aria-label]="translate.isPt() ? 'Explorar por tema' : 'Explore by topic'">
+    @for (topic of topics; track topic.id) {
+      <button type="button" [attr.aria-pressed]="selectedTopic() === topic.id" (click)="selectTopic(topic.id)">{{ translate.isPt() ? topic.pt : topic.en }}</button>
+    }
+  </div>
+  @let events = visibleLogs();
+  @if (selectedTopic() !== 'all' && topicState() === 'loading') {
+    <p role="status">{{ translate.isPt() ? 'Carregando sinais temáticos…' : 'Loading topic signals…' }}</p>
+    <a routerLink="/logs-archive" class="btn-decrypt">{{ translate.isPt() ? 'ACESSAR ARQUIVO' : 'ACCESS ARCHIVE' }}</a>
+  } @else if (selectedTopic() !== 'all' && topicState() === 'unavailable') {
+    <p role="status">{{ translate.isPt() ? 'Não foi possível confirmar os sinais temáticos. Tente novamente ou consulte o arquivo.' : 'Topic signals could not be confirmed. Retry or browse the archive.' }}</p>
+    <button type="button" class="btn-decrypt" (click)="selectTopic(selectedTopic())">{{ translate.isPt() ? 'TENTAR NOVAMENTE' : 'RETRY' }}</button>
+    <a routerLink="/logs-archive" class="btn-decrypt">{{ translate.isPt() ? 'ACESSAR ARQUIVO' : 'ACCESS ARCHIVE' }}</a>
+  } @else if (events) {
     @if (events.length) {
       <div class="logs-discovery-grid">
         @for (event of events; track event.id) {
@@ -20,7 +32,11 @@
             <div class="log-discovery-content">
               <time class="date" [attr.datetime]="event.date">{{ event.date | date:'MMM dd, yyyy':'UTC' | uppercase }}</time>
               <h3 class="title">{{ content?.title }}</h3>
-              <div class="description-lead" [innerHTML]="content?.description | safeHtml"></div>
+              @if (selectedTopic() === 'all') {
+                <div class="description-lead" [innerHTML]="content?.description | safeHtml"></div>
+              } @else {
+                <div class="description-lead">{{ content?.description }}</div>
+              }
               <a [routerLink]="['/log-reader', event.id]" class="btn-decrypt">
                 {{ translate.isPt() ? '[ LER O LOG ]' : '[ READ THE LOG ]' }}
               </a>
@@ -35,7 +51,7 @@
       </div>
     } @else {
       <div class="empty-state">
-        <p>{{ translate.isPt() ? 'Nenhum log adicional disponível.' : 'No additional logs available.' }}</p>
+        <p>{{ selectedTopic() === 'all' ? (translate.isPt() ? 'Nenhum log adicional disponível.' : 'No additional logs available.') : (translate.isPt() ? 'Nenhum log neste tema.' : 'No logs in this topic.') }}</p>
         <a routerLink="/logs-archive" class="btn-decrypt">[ {{ translate.isPt() ? 'ACESSAR ARQUIVO' : 'ACCESS ARCHIVE' }} ]</a>
       </div>
     }

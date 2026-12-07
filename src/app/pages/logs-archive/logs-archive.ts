@@ -32,6 +32,8 @@ import {
   prepareArchiveLogs
 } from './logs-archive.utils';
 
+import { LOG_TOPICS, LogTopic, matchesLogTopic } from '../../data/system-log-topics';
+
 type ArchiveState =
   | 'loading'
   | 'ready'
@@ -64,6 +66,9 @@ export class LogsArchiveComponent {
   private responseInit = inject(RESPONSE_INIT, { optional: true });
 
   public readonly pageSize = 5;
+  readonly topics = LOG_TOPICS;
+  readonly selectedTopic = signal<LogTopic>('all');
+  readonly topicPage = signal(0);
   private readonly loadState = signal<'loading' | 'loaded' | 'error'>('loading');
 
   private readonly logsSignal = toSignal(
@@ -97,6 +102,21 @@ export class LogsArchiveComponent {
       ? null
       : prepareArchiveLogs(logs);
   });
+
+  readonly topicLogs = computed(() => (this.allLogs() ?? []).filter(log => matchesLogTopic(log, this.selectedTopic())));
+  readonly topicTotalPages = computed(() => getLogsArchiveTotalPages(this.topicLogs().length, this.pageSize));
+  readonly visibleLogs = computed(() => this.selectedTopic() === 'all' ? this.logsPaginated() :
+    paginateArchiveLogs(this.topicLogs(), this.topicPage(), this.pageSize));
+
+  selectTopic(topic: LogTopic): void {
+    this.topicPage.set(0);
+    this.selectedTopic.set(topic);
+  }
+
+  changeTopicPage(delta: number): void {
+    const next = this.topicPage() + delta;
+    if (next >= 0 && next < this.topicTotalPages()) this.topicPage.set(next);
+  }
 
   public readonly totalPages = computed(() => {
     const logs = this.allLogs();
@@ -213,6 +233,7 @@ export class LogsArchiveComponent {
 
     effect(() => {
       this.currentPage();
+      this.selectTopic('all');
 
       if (isPlatformBrowser(this.platformId)) {
         this.document.defaultView?.scrollTo({

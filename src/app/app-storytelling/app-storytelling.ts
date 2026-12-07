@@ -1,10 +1,15 @@
-import { Component, inject, input, signal, OnDestroy, afterNextRender } from '@angular/core';
+import { Component, computed, inject, input, signal, OnDestroy, afterNextRender, Injector } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { RouterModule, Router } from '@angular/router';
 
 import { TranslationService } from '../services/translation.service';
 import { SafeHtmlPipe } from '../components/pipes/safe-html.pipe';
 import { NgOptimizedImage } from '@angular/common';
+import { firstValueFrom } from 'rxjs';
+import { ContentService } from '../services/content.service';
+import { DiscoveryLog } from '../data/system-log-discovery';
+import { LOG_TOPICS, LogTopic, matchesLogTopic } from '../data/system-log-topics';
+import { compareEditorialOrder } from '../data/system-log-order';
 
 @Component({
   selector: 'app-storytelling',
@@ -20,6 +25,36 @@ export class StorytellingComponent implements OnDestroy {
   private document = inject(DOCUMENT);
 
   readonly logs = input<any[]>([]);
+  readonly topics = LOG_TOPICS;
+  readonly selectedTopic = signal<LogTopic>('all');
+  readonly topicState = signal<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  private readonly topicMetadata = signal<DiscoveryLog[]>([]);
+  private readonly injector = inject(Injector);
+  private destroyed = false;
+  readonly visibleLogs = computed(() => {
+    if (this.selectedTopic() === 'all') return this.logs();
+    return [...this.topicMetadata()]
+      .filter(log => matchesLogTopic(log, this.selectedTopic()))
+      .sort(compareEditorialOrder).slice(0, 3)
+      .map(log => ({ id: log.id, date: log.date, image: log.image,
+        pt: { title: log.pt.title || log.en.title, description: log.pt.summary || log.en.summary },
+        en: { title: log.en.title || log.pt.title, description: log.en.summary || log.pt.summary } }));
+  });
+
+  async selectTopic(topic: LogTopic): Promise<void> {
+    this.selectedTopic.set(topic);
+    if (topic === 'all' || this.topicState() === 'loading' || this.topicState() === 'ready') return;
+    this.topicState.set('loading');
+    try {
+      const logs = await firstValueFrom(this.injector.get(ContentService).getLogDiscoveryMetadata());
+      if (this.destroyed) return;
+      this.topicMetadata.set(logs);
+      // Existing service returns [] on failure; do not present it as a proven empty corpus.
+      this.topicState.set(logs.length ? 'ready' : 'unavailable');
+    } catch {
+      if (!this.destroyed) this.topicState.set('unavailable');
+    }
+  }
   public isJonahMode = signal<boolean>(false);
   private themeObserver: MutationObserver | undefined;
 
@@ -40,6 +75,7 @@ export class StorytellingComponent implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this.destroyed = true;
     this.themeObserver?.disconnect();
   }
 
