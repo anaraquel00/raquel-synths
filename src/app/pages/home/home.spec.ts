@@ -39,6 +39,15 @@ describe('Home editorial hero', () => {
     TestBed.resetTestingModule();
   });
 
+  it('renders the approved institutional positioning in both languages', () => {
+    expect(fixture.nativeElement.querySelector('.hero-kicker').textContent).toContain('MÚSICA × TECNOLOGIA × CULTURA CYBERPUNK');
+    expect(fixture.nativeElement.querySelector('.hero-proposition').textContent).toContain('engenharia de software');
+    isPt.set(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.hero-kicker').textContent).toContain('MUSIC × TECHNOLOGY × CYBERPUNK CULTURE');
+    expect(fixture.nativeElement.querySelector('.hero-proposition').textContent).toContain('software engineering');
+  });
+
   it('renders only the final Portuguese Terminal and universe hero CTAs', () => {
     const actions = fixture.nativeElement.querySelector('.hero-actions') as HTMLElement;
 

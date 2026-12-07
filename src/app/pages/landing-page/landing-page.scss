@@ -571,3 +571,18 @@
 :host-context(body.mode-jonah) .studio-modules li {
   border-color: rgba(255, 90, 31, 0.42);
 }
+
+/* CONTACT-01: informational cards; one actual contact CTA. */
+.rqs-contact-topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin-block: 1.5rem 2rem;
+}
+.rqs-contact-topic {
+  min-width: 0; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid rgba(var(--primary-rgb), .35);
+  background: rgba(0, 0, 0, .18); border-radius: 4px;
+  h3 { margin: 0 0 .65rem; color: var(--text-color, #fff); font-size: 1.2rem; }
+  p { margin: 0; color: #c7ced9; line-height: 1.65; overflow-wrap: anywhere; }
+}
+@media (max-width: 680px) { .rqs-contact-topics { grid-template-columns: 1fr; } }

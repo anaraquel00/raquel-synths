@@ -6,7 +6,7 @@ import { distinctUntilChanged, map, startWith, switchMap } from 'rxjs';
 import { ContentService } from '../../services/content.service';
 import { TranslationService } from '../../services/translation.service';
 import { buildLogDiscovery, DiscoveryLog, localizedDiscovery } from '../../data/system-log-discovery';
-import { EDITORIAL_TAGS, EditorialTag } from '../../data/system-log-tags';
+import { EDITORIAL_TAGS, EditorialTag, editorialTagHashtag } from '../../data/system-log-tags';
 
 @Component({
   selector: 'app-log-discovery',
@@ -30,5 +30,5 @@ export class LogDiscoveryComponent {
   protected tagLabel(tag: EditorialTag): string {
     return this.translate.isPt() ? EDITORIAL_TAGS[tag].pt : EDITORIAL_TAGS[tag].en;
   }
-  protected tagHashtag(tag: EditorialTag): string { return EDITORIAL_TAGS[tag].hashtag; }
+  protected tagHashtag(tag: EditorialTag): string { return editorialTagHashtag(tag, this.translate.isPt()); }
 }

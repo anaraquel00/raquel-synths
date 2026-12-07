@@ -199,16 +199,31 @@
 
 <section id="contact" class="journey-section support-section" aria-labelledby="support-title">
   <div class="section-shell">
-    <p class="section-kicker">{{ translate.isPt() ? 'CONTATO' : 'CONTACT' }}</p>
+    <p class="section-kicker">{{ translate.isPt() ? 'CONTATO // ESTABELECER CONEXÃO' : 'CONTACT // ESTABLISH CONNECTION' }}</p>
     <h2 id="support-title">
       {{ translate.isPt() ? 'Conecte-se à RQS' : 'Connect with RQS' }}
     </h2>
-    <div class="journey-grid support-grid">
-      <a class="journey-card" routerLink="/contato">
-        <h3>{{ translate.isPt() ? 'CONTATO' : 'CONTACT' }}</h3>
-        <p>{{ translate.isPt() ? 'Envie propostas, imprensa ou colaborações.' : 'Send proposals, press requests, or collaborations.' }}</p>
-        <span class="card-link">{{ translate.isPt() ? 'ESTABELECER CONTATO' : 'GET IN TOUCH' }}</span>
-      </a>
+    <p class="section-summary">{{ translate.isPt()
+      ? 'Entre em contato com a RaQuel Synths para propostas artísticas, projetos criativos, entrevistas e oportunidades de colaboração.'
+      : 'Contact RaQuel Synths about artistic proposals, creative projects, interviews and collaboration opportunities.' }}</p>
+    <div class="journey-grid rqs-contact-topics">
+      <article class="rqs-contact-topic">
+        <h3>{{ translate.isPt() ? 'Colaborações musicais' : 'Music collaborations' }}</h3>
+        <p>{{ translate.isPt() ? 'Propostas de produção, remixes e projetos sonoros.' : 'Production, remix and sound project proposals.' }}</p>
+      </article>
+      <article class="rqs-contact-topic">
+        <h3>{{ translate.isPt() ? 'Imprensa e mídia' : 'Press and media' }}</h3>
+        <p>{{ translate.isPt() ? 'Entrevistas e divulgação artística.' : 'Interviews and artistic coverage.' }}</p>
+      </article>
+      <article class="rqs-contact-topic">
+        <h3>{{ translate.isPt() ? 'Parcerias' : 'Partnerships' }}</h3>
+        <p>{{ translate.isPt() ? 'Iniciativas culturais e projetos criativos.' : 'Cultural initiatives and creative projects.' }}</p>
+      </article>
+      <article class="rqs-contact-topic">
+        <h3>{{ translate.isPt() ? 'Universo RQS' : 'RQS universe' }}</h3>
+        <p>{{ translate.isPt() ? 'Literatura, narrativa e propostas relacionadas à propriedade intelectual.' : 'Literature, storytelling and intellectual property proposals.' }}</p>
+      </article>
     </div>
+    <a class="journey-cta" routerLink="/contato">{{ translate.isPt() ? 'ESTABELECER CONTATO' : 'GET IN TOUCH' }}</a>
   </div>
 </section>

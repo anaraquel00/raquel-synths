@@ -10,6 +10,7 @@ import {
   sanitizeSystemLogField
 } from '../../lib/system-logs/editorial-html.js';
 import { isPublicationEligible } from '../../shared/editorial-publication.js';
+import { parseEditorialTagSection, validateEditorialTagArray } from '../../shared/editorial-tags.js';
 
 import {
   structuredImportEnabled,
@@ -28,7 +29,7 @@ const HEADERS = [
   'DATE',
   'IMAGE',
 
-  // Metadados editoriais reconhecidos, mas não persistidos no Firestore.
+  // TYPE/CATEGORY: metadata only; TAGS: validated and persisted when supplied.
   'TYPE',
   'CATEGORY',
   'TAGS',
@@ -211,6 +212,14 @@ async function documentText(documentId, structured = false) {
   return { text: (result.data.body?.content || []).map(block => (block.paragraph?.elements || []).map(element => element.textRun?.content || '').join('')).join(''), modifiedTime: metadata.data.modifiedTime || '' };
 }
 function isDate(value) { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const d = new Date(`${value}T00:00:00.000Z`); return d.toISOString().slice(0, 10) === value; }
+function tagInput(value, section = false) {
+  try {
+    return section ? parseEditorialTagSection(value) : validateEditorialTagArray(value);
+  } catch {
+    throw new SystemLogsError(400, 'SYSTEM_LOG_INVALID_TAGS',
+      'TAGS inválidas. Use a taxonomia editorial RQS; separe por vírgula, espaço ou nova linha.');
+  }
+}
 function parseSystemLogDocument(text) {
   const lines = String(text || '')
     .replace(/\r\n?/g, '\n')
@@ -303,7 +312,9 @@ function parseSystemLogDocument(text) {
   const enTechContent =
     validateTechContent(sections['EN TECH CONTENT']);
 
+  const tags = tagInput(sections.TAGS, true);
   return {
+    ...(tags === undefined ? {} : { tags }),
     date: sections.DATE,
     image: sections.IMAGE,
 
@@ -399,7 +410,9 @@ function normalizeLanguagePayload(language) {
   };
 }
 function normalizePayload(payload) {
+  const tags = tagInput(payload?.tags);
   return {
+    ...(tags === undefined ? {} : { tags }),
     date: String(payload?.date || '').trim(),
     image: String(payload?.image || '').trim(),
     pt: normalizeLanguagePayload(payload?.pt),
@@ -486,7 +499,23 @@ function requireSystemLogsWriteAllowed() {
 function digest(payload) { return createHmac('sha256', secret()).update(JSON.stringify(payload)).digest('base64url'); }
 function makeDryRunToken(payload, source, structured) { const data = Buffer.from(JSON.stringify({ digest: digest(payload), source, structured, expiresAt: Date.now() + DRY_RUN_TTL, nonce: randomUUID() })).toString('base64url'); return `${data}.${createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url')}`; }
 function verifyToken(token, payload, source, structured) { const [data, sig, ...extra] = String(token || '').split('.'); if (!data || !sig || extra.length || !safeEqual(sig, createHmac('sha256', secret()).update(`system-logs:${data}`).digest('base64url'))) return false; try { const value = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')); return value.structured === structured && Number(value.expiresAt) > Date.now() && value.digest === digest(payload) && JSON.stringify(value.source) === JSON.stringify(source); } catch { return false; } }
-function firestoreFields(payload) { const string = value => ({ stringValue: value }); const map = value => ({ mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, string(item)])) } }); return { published: { booleanValue: true }, date: string(payload.date), image: string(payload.image), pt: map(payload.pt), en: map(payload.en) }; }
+function firestoreFields(payload) {
+  const string = value => ({ stringValue: value });
+  const map = value => ({ mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, string(item)])) } });
+  const tags = tagInput(payload.tags);
+  return { published: { booleanValue: true }, date: string(payload.date), image: string(payload.image),
+    pt: map(payload.pt), en: map(payload.en),
+    ...(tags === undefined ? {} : { tags: { arrayValue: { values: tags.map(string) } } }) };
+}
+function verifyLegacyTags(payload, current, source) {
+  if (current.modifiedTime !== source.modifiedTime) {
+    throw new SystemLogsError(409, 'DRY_RUN_REQUIRED', 'O Google Doc foi alterado. Carregue-o novamente.');
+  }
+  const actual = parseSystemLogDocument(current.text).tags;
+  if (JSON.stringify(actual) !== JSON.stringify(payload.tags)) {
+    throw new SystemLogsError(409, 'SOURCE_PAYLOAD_MISMATCH', 'As tags divergem da fonte. Carregue-a novamente.');
+  }
+}
 async function firestoreCreate(payload) {
   requireSystemLogsWriteAllowed();
   const auth = await firestoreAuth().getClient(); const token = await auth.getAccessToken(); const url = new URL(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(PROJECT_ID)}/databases/(default)/documents/${COLLECTION}`); url.searchParams.set('documentId', docId(payload.date));
@@ -609,6 +638,9 @@ export function createSystemLogsHandler({
           )
         : input.payload;
 
+      if (!structured && finalPayload.tags !== undefined) {
+        verifyLegacyTags(finalPayload, await readDocument(source.documentId, false), source);
+      }
       const ptTechContent = techContentDiagnostic(verified?.pt);
       const enTechContent = techContentDiagnostic(verified?.en);
       const checks = {
@@ -617,6 +649,8 @@ export function createSystemLogsHandler({
         date: finalPayload.date,
         scheduleStatus: releaseDate(finalPayload.date),
         image: finalPayload.image ? 'FOUND' : 'MISSING',
+        tags: finalPayload.tags ?? [],
+        tagsStatus: finalPayload.tags?.length ? 'FOUND' : 'UNCLASSIFIED',
         pt: {
           title: finalPayload.pt?.title ? 'FOUND' : 'MISSING',
           description: finalPayload.pt?.description ? 'FOUND' : 'MISSING',
@@ -690,13 +724,7 @@ export function createSystemLogsHandler({
           false
         );
 
-        if (current.modifiedTime !== source.modifiedTime) {
-          throw new SystemLogsError(
-            409,
-            'DRY_RUN_REQUIRED',
-            'O Google Doc foi alterado depois do DRY RUN.'
-          );
-        }
+        verifyLegacyTags(payload, current, source);
       }
 
       await writeDocument(payload);

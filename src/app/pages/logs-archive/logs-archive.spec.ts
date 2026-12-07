@@ -128,6 +128,24 @@ describe('LogsArchiveComponent SEO and status policy', () => {
     );
   });
 
+  it('filters the entire archive without changing the canonical page or status', async () => {
+    const tagged = publishedLogs.map((item, index) => ({ ...item, tags: index < 7 ? ['lore'] : ['tecnologia'] }));
+    await configure(null, of(tagged));
+    const component = fixture.componentInstance;
+    component.selectTopic('literature');
+    expect(component.topicTotalPages()).toBe(2);
+    expect(component.visibleLogs().length).toBe(5);
+    component.changeTopicPage(1);
+    expect(component.visibleLogs().length).toBe(2);
+    component.selectTopic('music');
+    expect(component.visibleLogs()).toEqual([]);
+    expect(component.archiveState()).toBe('ready');
+    expect(responseInit.status).toBeUndefined();
+    component.selectTopic('all');
+    expect(component.visibleLogs()).toEqual(component.logsPaginated());
+    expect(seo.updateMetaTags.calls.allArgs().map(([config]) => config.url).at(-1)).toBe('https://raquelsynths.com/logs-archive');
+  });
+
   it('returns SSR 404 for an out-of-range page instead of a soft 404', async () => {
     await configure('999');
 

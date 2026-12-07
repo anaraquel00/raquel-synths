@@ -80,16 +80,16 @@ export class LandingPage {
 
     // Soberania da Landing Page: mantém a arquitetura SEO existente.
     this.seoService.updateMetaTags({
-      title: isPt ? 'Sagas Cyberpunk & Banda Virtual' : 'Cyberpunk Sagas & Virtual Band',
+      title: isPt ? 'Música, Tecnologia & Cultura Cyberpunk' : 'Music, Technology & Cyberpunk Culture',
       description: isPt
-        ? 'Sagas cyberpunk, música eletrônica e personagens da RaQuel Synths. Explore Blue Team, Red Team e as histórias do universo RQS.'
-        : 'Cyberpunk sagas, electronic music, and RaQuel Synths characters. Explore Blue Team, Red Team, and the stories of the RQS universe.',
+        ? 'Música eletrônica, engenharia de software, literatura e arte digital no universo cyberpunk autoral da RaQuel Synths.'
+        : 'Electronic music, software engineering, literature and digital art in the original RaQuel Synths cyberpunk universe.',
       ogDescription: isPt
-        ? 'Explore as sagas cyberpunk, personagens e música do universo RaQuel Synths.'
-        : 'Explore the cyberpunk sagas, characters, and music of the RaQuel Synths universe.',
+        ? 'Explore música, tecnologia, literatura e cultura cyberpunk no universo RaQuel Synths.'
+        : 'Explore music, technology, literature and cyberpunk culture in the RaQuel Synths universe.',
       twitterDescription: isPt
-        ? 'Explore as sagas cyberpunk, personagens e música do universo RaQuel Synths.'
-        : 'Explore the cyberpunk sagas, characters, and music of the RaQuel Synths universe.',
+        ? 'Explore música, tecnologia, literatura e cultura cyberpunk no universo RaQuel Synths.'
+        : 'Explore music, technology, literature and cyberpunk culture in the RaQuel Synths universe.',
       imageAlt: isPt
         ? 'Broklin Garpeter e Jonah Cyperfield representando Blue Team e Red Team no universo cyberpunk RaQuel Synths.'
         : 'Broklin Garpeter and Jonah Cyperfield representing Blue Team and Red Team in the RaQuel Synths cyberpunk universe.',

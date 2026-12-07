@@ -152,6 +152,7 @@ function harness() {
 
       return {
         document: structuredClone(state.document),
+        text: state.document.content.map(element => element.paragraph?.elements?.map(item => item.textRun?.content || '').join('') || '').join(''),
         modifiedTime: state.modifiedTime
       };
     },
@@ -587,4 +588,62 @@ test('production retains the authorized publication workflow', async () => {
       assert.equal(state.writes.length, 1);
     }
   );
+});
+
+test('tagged structured dry run binds source tags and create token', async () => {
+  const { handler, state } = harness();
+  const tagged = ['TAGS', '#Lore, bastidores'].map(text => ({ paragraph: { elements: [{ textRun: { content: text + '\n' } }] } }));
+  state.document.content.splice(4, 0, ...tagged);
+  const input = dryRunBody();
+  input.payload = parseStructuredSystemLogDocument(state.document);
+  const dry = await call(handler, input);
+  assert.equal(dry.statusCode, 200);
+  assert.deepEqual(dry.payload.checks.tags, ['lore','bastidores']);
+  assert.deepEqual(dry.payload.payload.tags, ['lore','bastidores']);
+  assert.equal(state.writes.length, 0);
+  const changed = createBody(dry.payload);
+  changed.payload = { ...changed.payload, tags: ['sagas'] };
+  assert.equal((await call(handler, changed)).statusCode, 409);
+  assert.equal(state.writes.length, 0);
+  assert.equal((await call(handler, createBody(dry.payload))).statusCode, 201);
+  assert.deepEqual(state.writes[0].tags, ['lore','bastidores']);
+});
+test('tagged source changed after dry run blocks create without writes', async () => {
+  const { handler, state } = harness();
+  state.document.content.splice(4, 0, ...['TAGS','lore'].map(text => ({ paragraph: { elements: [{ textRun: { content: text + '\n' } }] } })));
+  const input = dryRunBody(); input.payload = parseStructuredSystemLogDocument(state.document);
+  const dry = await call(handler, input);
+  assert.equal(dry.statusCode, 200);
+  state.document.content[5].paragraph.elements[0].textRun.content = 'sagas\n';
+  assert.equal((await call(handler, createBody(dry.payload))).statusCode, 409);
+  assert.equal(state.writes.length, 0);
+});
+
+test('legacy tagged source is bound to the approved tags before writing', async () => {
+  const { handler, state } = harness();
+  state.structured = false;
+  const input = dryRunBody();
+  const lines = ['DATE','2026-12-28','IMAGE','https://example.com/cover.png','TAGS','lore, bastidores','PT TITLE','Título','PT DESCRIPTION','Resumo','PT TECH CONTENT','<p>Texto</p>','EN TITLE','Title','EN DESCRIPTION','Summary','EN TECH CONTENT','<p>Text</p>'];
+  state.document.content = lines.map(text => ({ paragraph: { elements: [{ textRun: { content: text + '\n' } }] } }));
+  const loaded = await call(handler, { action: 'load', documentId: 'mock-document' });
+  assert.equal(loaded.statusCode, 200);
+  input.payload = loaded.payload.parsed;
+  const dry = await call(handler, input);
+  assert.equal(dry.statusCode, 200);
+  assert.deepEqual(dry.payload.checks.tags, ['lore','bastidores']);
+  assert.equal(state.writes.length, 0);
+  state.document.content[5].paragraph.elements[0].textRun.content = 'sagas\n';
+  assert.equal((await call(handler, createBody(dry.payload))).statusCode, 409);
+  assert.equal(state.writes.length, 0);
+  state.document.content[5].paragraph.elements[0].textRun.content = 'lore, bastidores\n';
+  assert.equal((await call(handler, createBody(dry.payload))).statusCode, 201);
+  assert.deepEqual(state.writes[0].tags, ['lore','bastidores']);
+});
+test('omitting structured tags from a tagged source cannot obtain a dry-run token', async () => {
+  const { handler, state } = harness();
+  state.document.content.splice(4, 0, ...['TAGS','lore'].map(text => ({ paragraph: { elements: [{ textRun: { content: text + '\n' } }] } })));
+  const input = dryRunBody();
+  const res = await call(handler, input);
+  assert.equal(res.statusCode, 409);
+  assert.equal(state.writes.length, 0);
 });

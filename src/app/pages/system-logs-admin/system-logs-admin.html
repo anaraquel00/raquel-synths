@@ -70,6 +70,10 @@
             <p>Comentário de Jonah {{ content.en.jonahComment ? '✓' : '—' }}</p>
           </div>
           <p>Imagem {{ content.image ? '✓' : '—' }}</p>
+          <p><strong>TAGS EDITORIAIS:</strong> {{ content.tags?.join(', ') || 'SEM CLASSIFICAÇÃO' }}</p>
+          @if (!content.tags?.length) {
+            <p role="status">Adicione uma seção TAGS ao Google Docs para habilitar a descoberta de relacionados. Recarregue a fonte após editar.</p>
+          }
         </div>
         <div class="actions">
           <button type="button" (click)="viewPreview('pt')">VER PRÉVIA PT</button>
@@ -137,6 +141,10 @@
             <p><strong>PUBLICAÇÃO PERMITIDA</strong> {{ result.checks.en.techContent.publishAllowed }}</p>
           </article>
         </div>
+        <p><strong>TAGS EDITORIAIS:</strong> {{ result.checks.tags?.join(', ') || 'SEM CLASSIFICAÇÃO' }} · {{ result.checks.tagsStatus || '—' }}</p>
+        @if (!result.checks.tags?.length) {
+          <p role="status">Atenção: sem tags, este log poderá ficar sem artigos relacionados.</p>
+        }
         <p>FIRESTORE: {{ result.firestore }}</p>
 
         @if (result.validationOnly) {
