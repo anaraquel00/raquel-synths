@@ -1,6 +1,26 @@
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Component, Inject, OnInit, PLATFORM_ID, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { EDITORIAL_TAGS, EditorialTag, editorialTagHashtag } from '../../data/system-log-tags';
+
+interface TagRecord {
+  documentId: string;
+  date: string;
+  title: string;
+  scheduleStatus: 'PUBLIC' | 'SCHEDULED';
+  revision: string;
+  tags: EditorialTag[];
+  tagsStatus: 'MISSING' | 'EMPTY' | 'INVALID' | 'CLASSIFIED';
+}
+
+interface TagDryRun {
+  record: TagRecord;
+  tags: EditorialTag[];
+  validationOnly: boolean;
+  firestore: 'NO CHANGE' | 'WOULD UPDATE TAGS';
+  dryRunToken: string | null;
+}
+
 type ImportFormat =
   | 'markdown'
   | 'legacy-html'
@@ -88,8 +108,17 @@ export class SystemLogsAdminComponent implements OnInit {
   readonly error = signal('');
   readonly message = signal('');
   readonly importFormats = signal<ImportFormats | null>(null);
+  readonly tagDate = signal('');
+  readonly tagRecord = signal<TagRecord | null>(null);
+  readonly tagSelection = signal<EditorialTag[]>([]);
+  readonly tagDryRun = signal<TagDryRun | null>(null);
+  readonly tagValidationOnly = signal(true);
+  readonly tagOptions = Object.keys(EDITORIAL_TAGS) as EditorialTag[];
+  readonly tagDefinitions = EDITORIAL_TAGS;
+
   readonly operation = signal<
-    'refresh' | 'load' | 'dry-run' | 'create' | 'logout' | null
+    'refresh' | 'load' | 'dry-run' | 'create' | 'logout' |
+    'tags-load' | 'tags-dry-run' | 'tags-update' | null
   >(null);
 
   private loadGeneration = 0;
@@ -137,6 +166,7 @@ export class SystemLogsAdminComponent implements OnInit {
       this.selected.set(null);
       this.parsed.set(null);
       this.preview.set(null);
+      this.resetTagEditor('');
       this.csrf = '';
 
       await this.router.navigate(['/admin']);
@@ -319,6 +349,110 @@ export class SystemLogsAdminComponent implements OnInit {
       );
 
     } catch (error) {
+      this.fail(error);
+    } finally {
+      this.operation.set(null);
+    }
+  }
+
+  resetTagEditor(date: string): void {
+    this.tagDate.set(date);
+    this.tagRecord.set(null);
+    this.tagSelection.set([]);
+    this.tagDryRun.set(null);
+    this.tagValidationOnly.set(true);
+  }
+
+  tagHashtag(tag: EditorialTag, isPt: boolean): string {
+    return editorialTagHashtag(tag, isPt);
+  }
+
+  toggleTag(tag: EditorialTag, checked: boolean): void {
+    if (this.operation() || !this.tagRecord()) return;
+    this.tagDryRun.set(null);
+    this.tagSelection.update(tags => checked
+      ? [...new Set([...tags, tag])]
+      : tags.filter(item => item !== tag));
+  }
+
+  async loadTags(): Promise<void> {
+    if (!this.authenticated() || this.operation() || !this.tagDate()) return;
+    const date = this.tagDate();
+    this.resetTagEditor(date);
+    this.operation.set('tags-load');
+    this.error.set('');
+    this.message.set('');
+    try {
+      const result = await this.call<{ record: TagRecord; validationOnly: boolean }>({
+        action: 'tags-load', date
+      });
+      if (result.record.date !== date || result.record.documentId !== date + '-log') {
+        throw new Error('A resposta não corresponde ao Log solicitado.');
+      }
+      this.tagRecord.set(result.record);
+      this.tagSelection.set([...result.record.tags]);
+      this.tagValidationOnly.set(result.validationOnly);
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.operation.set(null);
+    }
+  }
+
+  async previewTags(): Promise<void> {
+    const record = this.tagRecord();
+    if (!this.authenticated() || this.operation() || !record) return;
+    this.tagDryRun.set(null);
+    this.operation.set('tags-dry-run');
+    this.error.set('');
+    this.message.set('');
+    try {
+      const result = await this.call<TagDryRun>({
+        action: 'tags-dry-run', date: record.date,
+        revision: record.revision, tags: this.tagSelection()
+      });
+      if (result.record.documentId !== record.documentId ||
+          result.record.revision !== record.revision) {
+        throw new Error('O DRY RUN não corresponde à versão carregada.');
+      }
+      this.tagDryRun.set(result);
+      this.tagValidationOnly.set(result.validationOnly);
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      this.operation.set(null);
+    }
+  }
+
+  async updateTags(): Promise<void> {
+    const result = this.tagDryRun();
+    const record = this.tagRecord();
+    if (!this.authenticated() || this.operation() || !record ||
+        !result?.dryRunToken || result.validationOnly || this.tagValidationOnly() ||
+        result.firestore !== 'WOULD UPDATE TAGS' ||
+        result.record.documentId !== record.documentId || result.record.revision !== record.revision) return;
+    const tags = result.tags.join(', ') || 'NENHUMA (limpar e desativar fallback)';
+    if (!this.document.defaultView?.confirm(
+      `Atualizar SOMENTE as tags de logs/${record.documentId}?\n${tags}`
+    )) return;
+    this.operation.set('tags-update');
+    this.tagDryRun.set(null);
+    this.error.set('');
+    this.message.set('');
+    try {
+      const updated = await this.call<{ record: TagRecord; firestore: string; validationOnly: boolean }>({
+        action: 'tags-update', dryRunToken: result.dryRunToken
+      });
+      if (updated.firestore !== 'TAGS UPDATED' || updated.record.documentId !== record.documentId ||
+          JSON.stringify(updated.record.tags) !== JSON.stringify(result.tags)) {
+        throw new Error('Atualização não confirmada. Recarregue o Log.');
+      }
+      this.tagRecord.set(updated.record);
+      this.tagSelection.set([...updated.record.tags]);
+      this.tagValidationOnly.set(updated.validationOnly);
+      this.message.set('TAGS UPDATED: logs/' + updated.record.documentId);
+    } catch (error) {
+      this.resetTagEditor(record.date);
       this.fail(error);
     } finally {
       this.operation.set(null);

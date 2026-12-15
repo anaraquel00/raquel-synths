@@ -74,3 +74,14 @@ select { flex: 1; min-width: 0; } .login-card { display: grid; gap: .7rem; max-w
   .diagnostic-grid { grid-template-columns: 1fr; }
   .diagnostic-grid p { align-items: flex-start; flex-direction: column; gap: .1rem; }
 }
+
+.tag-management .source-select { margin: .8rem 0; }
+.tag-management .source-select input { flex: 1; min-width: 0; }
+.tag-management dl { margin-top: 1rem; }
+.tag-management fieldset { border: 1px solid #303b42; border-radius: 6px; margin: 1rem 0; padding: .8rem; }
+.tag-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.tag-options label { display: flex; align-items: center; gap: .5rem; }
+.tag-options input { width: auto; accent-color: #6ee7f2; }
+.tag-pill { display: inline-block; margin: .15rem; border: 1px solid #4a6970; padding: .1rem .4rem; border-radius: 4px; color: #9debf0; }
+.tag-review { border: 1px solid #4a6970; padding: .8rem; border-radius: 6px; margin-top: 1rem; }
+@media (max-width: 620px) { .tag-options { grid-template-columns: 1fr; } }
