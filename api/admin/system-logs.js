@@ -11,6 +11,9 @@ import {
 } from '../../lib/system-logs/editorial-html.js';
 import { isPublicationEligible } from '../../shared/editorial-publication.js';
 import { parseEditorialTagSection, validateEditorialTagArray } from '../../shared/editorial-tags.js';
+import {
+  TAG_ACTIONS, TagManagementError, createFirestoreTagStore, createTagManagement
+} from '../../lib/system-logs/editorial-tag-management.js';
 
 import {
   structuredImportEnabled,
@@ -536,8 +539,17 @@ export { parseSystemLogDocument, releaseDate, docId, firestoreFields, validateTe
 export function createSystemLogsHandler({
   readDocument = documentText,
   writeDocument = firestoreCreate,
-  isStructured = structuredImportEnabled
+  isStructured = structuredImportEnabled,
+  tagStore = createFirestoreTagStore({
+    projectId: PROJECT_ID,
+    authorize: async () => {
+      const auth = await firestoreAuth().getClient();
+      const token = await auth.getAccessToken();
+      return typeof token === 'string' ? token : token.token;
+    }
+  })
 } = {}) {
+  const manageTags = createTagManagement({ store: tagStore, releaseDate });
   return async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('Vary', 'Origin, Sec-Fetch-Site'); res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
@@ -570,6 +582,9 @@ export function createSystemLogsHandler({
       });
     }
     const session = requireSession(req, key); requireCsrf(req, session);
+    if (TAG_ACTIONS.includes(action)) {
+      return res.status(200).json(await manageTags(input, { key, session }));
+    }
     if (action === 'logout') { res.setHeader('Set-Cookie', expiredCookies()); return res.status(200).json({ authenticated: false }); }
     if (action === 'list') return res.status(200).json({ documents: await listDocuments() });
     if (action === 'load') {
@@ -735,7 +750,7 @@ export function createSystemLogsHandler({
       });
     }
     throw new SystemLogsError(400, 'INVALID_ACTION', 'Ação inválida.');
-  } catch (error) { const failure = error instanceof SystemLogsError ? error : new SystemLogsError(500, 'INTERNAL_ERROR', 'Falha interna no módulo System Logs.'); return res.status(failure.status).json({ error: failure.code, message: failure.message, ...(failure.details || {}) }); }
+  } catch (error) { const failure = (error instanceof SystemLogsError || error instanceof TagManagementError) ? error : new SystemLogsError(500, 'INTERNAL_ERROR', 'Falha interna no módulo System Logs.'); return res.status(failure.status).json({ error: failure.code, message: failure.message, ...(failure.details || {}) }); }
 }
 
 }

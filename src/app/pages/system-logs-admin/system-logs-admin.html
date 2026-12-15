@@ -157,7 +157,68 @@
       </section>
     }
 
-    <p class="policy">CREATE ONLY · DRY RUN REQUIRED · NO OVERWRITE · NO PATCH · NO DELETE</p>
+    <p class="policy">IMPORTADOR: CREATE ONLY · DRY RUN REQUIRED · NO OVERWRITE · NO PATCH · NO DELETE</p>
+
+    <section class="tag-management" aria-labelledby="tag-management-title">
+      <h2 id="tag-management-title">GERENCIAMENTO DE TAGS EDITORIAIS</h2>
+      <p>Selecione a data de um Log existente no Firestore. O editor altera somente as tags — não importa nem republica o conteúdo.</p>
+      <div class="source-select">
+        <label for="tag-date">Data do Log</label>
+        <input id="tag-date" type="date" [value]="tagDate()" [disabled]="!!operation()"
+          (change)="resetTagEditor($any($event.target).value)">
+        <button type="button" [disabled]="!!operation() || !tagDate()" (click)="loadTags()">CARREGAR TAGS</button>
+      </div>
+      @if (parsed(); as sourceContent) {
+        <button type="button" [disabled]="!!operation()" (click)="resetTagEditor(sourceContent.date)">USAR DATA DA FONTE EDITORIAL</button>
+      }
+      @if (tagRecord(); as record) {
+        <dl>
+          <dt>Log</dt><dd>{{ record.documentId }}</dd>
+          <dt>Título</dt><dd>{{ record.title }}</dd>
+          <dt>Agendamento</dt><dd>{{ record.scheduleStatus }}</dd>
+          <dt>Tags gravadas</dt><dd>{{ record.tags.join(', ') || 'Nenhuma' }} · {{ record.tagsStatus }}</dd>
+        </dl>
+        @if (record.tagsStatus === 'MISSING' || record.tagsStatus === 'INVALID') {
+          <p role="status">O campo está ausente ou precisa de revisão. As tags de fallback do leitor não são dados persistidos.</p>
+        }
+        <fieldset [disabled]="!!operation()">
+          <legend>Taxonomia editorial</legend>
+          <div class="tag-options">
+            @for (tag of tagOptions; track tag) {
+              <label>
+                <input type="checkbox" [checked]="tagSelection().includes(tag)"
+                  (change)="toggleTag(tag, $any($event.target).checked)">
+                {{ tagDefinitions[tag].pt }}
+              </label>
+            }
+          </div>
+        </fieldset>
+        <p><strong>PT-BR:</strong>
+          @for (tag of tagSelection(); track tag) { <span class="tag-pill">{{ tagHashtag(tag, true) }}</span> }
+        </p>
+        <p><strong>EN-US:</strong>
+          @for (tag of tagSelection(); track tag) { <span class="tag-pill">{{ tagHashtag(tag, false) }}</span> }
+        </p>
+        @if (!tagSelection().length) {
+          <p role="status">Salvar sem tags grava uma lista vazia e desativa o fallback editorial deste Log.</p>
+        }
+        <p>Se houver uma fonte no Google Docs, mantenha sua seção TAGS coerente manualmente. O editor não modifica o Drive.</p>
+        <button type="button" [disabled]="!!operation()" (click)="previewTags()">DRY RUN — TAGS</button>
+        @if (tagDryRun(); as review) {
+          <div class="tag-review">
+            <p><strong>FIRESTORE:</strong> {{ review.firestore }}</p>
+            <p><strong>Antes:</strong> {{ review.record.tags.join(', ') || 'Nenhuma' }} · {{ review.record.tagsStatus }}</p>
+            <p><strong>Depois:</strong> {{ review.tags.join(', ') || 'Nenhuma' }}</p>
+            <p>Campo autorizado: tags. Todos os outros campos serão preservados.</p>
+            @if (review.validationOnly) {
+              <p role="status">VALIDATION ONLY — Atualização bloqueada neste ambiente.</p>
+            }
+            <button type="button" [disabled]="!!operation() || review.validationOnly || !review.dryRunToken || review.firestore !== 'WOULD UPDATE TAGS'" (click)="updateTags()">ATUALIZAR SOMENTE TAGS</button>
+          </div>
+        }
+      }
+    </section>
+    <p class="policy">EDITOR: EXISTING LOG ONLY · TAGS ONLY · DRY RUN REQUIRED · NO DELETE</p>
     <button class="logout" type="button" [disabled]="!!operation()" (click)="logout()">SAIR</button>
   }
 

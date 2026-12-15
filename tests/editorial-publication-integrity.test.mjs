@@ -647,3 +647,44 @@ test('omitting structured tags from a tagged source cannot obtain a dry-run toke
   assert.equal(res.statusCode, 409);
   assert.equal(state.writes.length, 0);
 });
+
+test('tag editor uses existing admin session, origin and CSRF before Firestore reads', async () => {
+  const calls = [];
+  const handler = createSystemLogsHandler({
+    tagStore: {
+      read: async date => {
+        calls.push(date);
+        return {
+          name: 'projects/fixture/databases/(default)/documents/logs/' + date + '-log',
+          updateTime: '2026-12-14T00:00:00.000Z',
+          fields: {
+            date: { stringValue: date },
+            published: { booleanValue: true },
+            pt: { mapValue: { fields: { title: { stringValue: 'Fixture' } } } }
+          }
+        };
+      },
+      patch: async () => assert.fail('unexpected write')
+    }
+  });
+  const input = { action: 'tags-load', date: '2026-12-14' };
+  assert.equal((await call(handler, input, false)).statusCode, 401);
+  for (const headers of [
+    { origin, cookie, 'x-rqs-csrf': 'wrong' },
+    { origin: 'https://untrusted.example', cookie, 'x-rqs-csrf': csrf }
+  ]) {
+    const res = response();
+    await handler({ method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: input }, res);
+    assert.equal(res.statusCode, 403);
+  }
+  assert.deepEqual(calls, []);
+  const loaded = await call(handler, input);
+  assert.equal(loaded.statusCode, 200);
+  assert.equal(loaded.payload.record.tagsStatus, 'MISSING');
+  assert.deepEqual(calls, ['2026-12-14']);
+  const invalid = await call(handler, { action: 'tags-dry-run', date: '2026-12-14',
+    revision: loaded.payload.record.revision, tags: ['blueprint'] });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.payload.error, 'SYSTEM_LOG_INVALID_TAGS');
+  assert.equal(calls.length, 1);
+});
